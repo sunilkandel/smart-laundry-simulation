@@ -1,6 +1,5 @@
 package laundry.ui;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -37,7 +36,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
 import laundry.config.SimulationConfig;
@@ -87,7 +85,6 @@ public final class SimulationController {
     // UI state below is only touched on the FX Application Thread.
     private LaundrySimulation simulation;
     private boolean stopRequested;
-    private final List<SimulationEvent> runEvents = new ArrayList<>();   // full log of the run, for the report
 
     private final ConcurrentLinkedQueue<SimulationEvent> pendingEvents = new ConcurrentLinkedQueue<>();
     private final Timeline refresher = new Timeline(new KeyFrame(REFRESH_INTERVAL, e -> refresh()));
@@ -97,7 +94,7 @@ public final class SimulationController {
     private final Label clock = new Label("00:00.0");
     private final Label message = new Label();
     private final ProgressBar runProgress = new ProgressBar(0);
-    private final Label runProgressLabel = new Label("0 of 50 served");
+    private final Label runProgressLabel = new Label(servedText(0));
     private final Button startNormal = new Button("Start simulation");
     private final Button startCongested = new Button("Run congested scenario");
     private final Button stop = new Button("Stop");
@@ -132,7 +129,7 @@ public final class SimulationController {
         startCongested.setTooltip(tip("Bonus scenario: both kiosks are broken; the owner is called at 30 waiting (F6)"));
         stop.setTooltip(tip("Stop the run; asks for confirmation first (Esc)"));
         reset.setTooltip(tip("Clear the screen after a finished run (Ctrl+R)"));
-        export.setTooltip(tip("Save a text report of the finished run to the reports folder (Ctrl+E)"));
+        export.setTooltip(tip("Save a text report of the finished run into the reports/ folder (Ctrl+E)"));
         runProgress.getStyleClass().add("run-progress");
         runProgressLabel.getStyleClass().add("header-meta");
         message.getStyleClass().add("header-message");
@@ -255,6 +252,10 @@ public final class SimulationController {
         return alert.showAndWait().orElse(cancelButton) == confirmButton;
     }
 
+    private static String servedText(int served) {
+        return served + " of " + SimulationConfig.standard().customerCount() + " served";
+    }
+
     private static Tooltip tip(String text) {
         Tooltip tooltip = new Tooltip(text);
         tooltip.setShowDelay(Duration.millis(300));
@@ -331,38 +332,30 @@ public final class SimulationController {
         scenario.setText("No simulation running");
         clock.setText("00:00.0");
         runProgress.setProgress(0);
-        runProgressLabel.setText("0 of " + SimulationConfig.standard().customerCount() + " served");
+        runProgressLabel.setText(servedText(0));
         showIdleFloor();
         showStatus("Idle", "idle");
         updateControls();
     }
 
-    /** Writes the run report to a text file chosen by the user; the write happens off the FX thread. */
+    /**
+     * Saves the run report straight into the project's reports/ folder with a generated name. The
+     * report text is built here (it only reads snapshots), but the folder and file are created on a
+     * background thread, so the FX thread never touches the file system.
+     */
     private void exportReport() {
         LaundrySimulation finished = simulation;
         if (finished == null || finished.phase() == LaundrySimulation.Phase.RUNNING) {
             return;
         }
-        FileChooser chooser = new FileChooser();
-        chooser.setTitle("Export run report");
-        chooser.setInitialFileName(ReportExporter.defaultFileName(finished.config().scenario()));
-        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Text files", "*.txt"));
-        try {
-            // Reports are kept together in the project's reports/ folder by default.
-            chooser.setInitialDirectory(ReportExporter.reportsDirectory().toFile());
-        } catch (IOException e) {
-            LOGGER.log(Level.WARNING, "Could not create the reports folder; using the default location", e);
-        }
-        File file = chooser.showSaveDialog(root.getScene().getWindow());
-        if (file == null) {
-            return;
-        }
-        String report = RunReport.build(finished, List.copyOf(runEvents));
+        String report = RunReport.build(finished);
+        String fileName = ReportExporter.defaultFileName(finished.config().scenario());
+        message.setText("Saving report…");
         Thread writer = new Thread(() -> {
             String result;
             try {
-                Path written = ReportExporter.write(file.toPath(), report);
-                result = "Report saved: " + written.getFileName();
+                Path written = ReportExporter.write(ReportExporter.reportsDirectory().resolve(fileName), report);
+                result = "Report saved: reports/" + written.getFileName();
             } catch (IOException e) {
                 LOGGER.log(Level.WARNING, "Could not write report", e);
                 result = "Could not save report: " + e.getMessage();
@@ -393,7 +386,6 @@ public final class SimulationController {
         for (SimulationEvent event; (event = pendingEvents.poll()) != null; ) {
             batch.add(event);
         }
-        runEvents.addAll(batch);
         eventLog.append(batch);
 
         List<CustomerSnapshot> customers = sim.customers();
@@ -405,9 +397,8 @@ public final class SimulationController {
         statistics.update(stats, sim, inside);
         customerTable.update(customers);
         clock.setText(TimeFormat.shortClock(sim.elapsedMillis()));
-        int total = sim.config().customerCount();
-        runProgress.setProgress((double) stats.customersServed() / total);
-        runProgressLabel.setText(stats.customersServed() + " of " + total + " served");
+        runProgress.setProgress((double) stats.customersServed() / sim.config().customerCount());
+        runProgressLabel.setText(stats.customersServed() + " of " + sim.config().customerCount() + " served");
     }
 
     private void renderFloor(LaundrySimulation sim, List<CustomerSnapshot> customers, StatisticsSnapshot stats) {
@@ -490,7 +481,6 @@ public final class SimulationController {
 
     private void clearViews() {
         pendingEvents.clear();
-        runEvents.clear();
         message.setText("");
         washers.clear();
         dryers.clear();

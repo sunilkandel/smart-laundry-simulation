@@ -33,6 +33,8 @@ public final class MachineCard extends VBox {
     private final ProgressBar progress = new ProgressBar(0);
     private final Label usage = new Label();
     private final Tooltip tooltip = new Tooltip();
+    private MachineSnapshot latest;
+    private long latestBusyPercent;
 
     public MachineCard(String machineName) {
         getStyleClass().add("machine-card");
@@ -49,6 +51,8 @@ public final class MachineCard extends VBox {
         // Cards stretch to share the column's height; content stays vertically centred.
         setAlignment(Pos.CENTER_LEFT);
         tooltip.setShowDelay(Duration.millis(300));
+        // Built only when the tooltip opens, not on every 100 ms refresh.
+        tooltip.setOnShowing(e -> tooltip.setText(tooltipText()));
         Tooltip.install(this, tooltip);
         setMaxHeight(Double.MAX_VALUE);
         getChildren().addAll(row(name, badge), row(occupant, timer), progress, usage);
@@ -92,14 +96,20 @@ public final class MachineCard extends VBox {
         long busyPercent = elapsedMs <= 0 ? 0 : Math.min(100, Math.round(100.0 * machine.busyMs() / elapsedMs));
         usage.setText(machine.completedCycles() + " done · " + machine.failures()
                 + (machine.failures() == 1 ? " failure" : " failures") + " · busy " + busyPercent + "%");
-        String tip = machine.name() + " · " + status.label()
-                + (status == MachineStatus.BUSY ? " · " + machine.customerId() : "")
-                + "\n" + machine.completedCycles() + " cycles completed, " + machine.failures() + " failed"
-                + "\nIn use " + TimeFormat.seconds(machine.busyMs()) + " (" + busyPercent + "% of the run)"
-                + (machine.lastCustomerId() == null ? "" : "\nLast used by " + machine.lastCustomerId());
-        if (!tip.equals(tooltip.getText())) {
-            tooltip.setText(tip);
+        latest = machine;
+        latestBusyPercent = busyPercent;
+    }
+
+    private String tooltipText() {
+        MachineSnapshot m = latest;
+        if (m == null) {
+            return "";
         }
+        return m.name() + " · " + m.status().label()
+                + (m.status() == MachineStatus.BUSY ? " · " + m.customerId() : "")
+                + "\n" + m.completedCycles() + " cycles completed, " + m.failures() + " failed"
+                + "\nIn use " + TimeFormat.seconds(m.busyMs()) + " (" + latestBusyPercent + "% of the run)"
+                + (m.lastCustomerId() == null ? "" : "\nLast used by " + m.lastCustomerId());
     }
 
     private static String shortCustomer(String customerId) {

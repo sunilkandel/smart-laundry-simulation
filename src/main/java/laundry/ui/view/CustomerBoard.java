@@ -37,8 +37,33 @@ public final class CustomerBoard extends VBox {
     private IntConsumer onSelect = number -> { };
     private int selected;
 
-    /** A tile keeps its labels so a refresh only changes text and style, never rebuilds nodes. */
-    private record Tile(VBox box, Label where, Tooltip tooltip) {
+    /**
+     * A tile keeps its labels so a refresh only changes text and style, never rebuilds nodes. The
+     * latest snapshot is kept so the tooltip text is built only when the tooltip is actually shown.
+     */
+    private static final class Tile {
+        private final VBox box;
+        private final Label where;
+        private final int number;
+        private CustomerSnapshot latest;
+
+        private Tile(VBox box, Label where, int number) {
+            this.box = box;
+            this.where = where;
+            this.number = number;
+        }
+
+        VBox box() {
+            return box;
+        }
+
+        Label where() {
+            return where;
+        }
+
+        String tooltipText() {
+            return latest == null ? String.format("Customer-%02d has not arrived yet", number) : describe(latest);
+        }
     }
 
     public CustomerBoard() {
@@ -81,11 +106,13 @@ public final class CustomerBoard extends VBox {
             box.setCursor(Cursor.HAND);
             int customerNumber = number;
             box.setOnMouseClicked(e -> select(customerNumber));
+            Tile tile = new Tile(box, where, number);
             Tooltip tooltip = new Tooltip();
             tooltip.setShowDelay(Duration.millis(250));
+            tooltip.setOnShowing(e -> tooltip.setText(tile.tooltipText()));
             Tooltip.install(box, tooltip);
             grid.add(box, (number - 1) % COLUMNS, (number - 1) / COLUMNS);
-            tiles.add(new Tile(box, where, tooltip));
+            tiles.add(tile);
         }
         clear();
     }
@@ -111,22 +138,22 @@ public final class CustomerBoard extends VBox {
             }
             arrived[index] = true;
             Tile tile = tiles.get(index);
+            tile.latest = customer;
             show(tile, CustomerStage.of(customer), CustomerStage.whereabouts(customer));
-            setTip(tile, describe(customer));
         }
         for (int i = 0; i < tiles.size(); i++) {
             if (!arrived[i]) {
+                tiles.get(i).latest = null;
                 show(tiles.get(i), CustomerStage.NOT_ARRIVED, "—");
-                setTip(tiles.get(i), String.format("Customer-%02d has not arrived yet", i + 1));
             }
         }
         summary.setText(customers.size() + " of " + tiles.size() + " arrived");
     }
 
     public void clear() {
-        for (int i = 0; i < tiles.size(); i++) {
-            show(tiles.get(i), CustomerStage.NOT_ARRIVED, "—");
-            setTip(tiles.get(i), String.format("Customer-%02d has not arrived yet", i + 1));
+        for (Tile tile : tiles) {
+            tile.latest = null;
+            show(tile, CustomerStage.NOT_ARRIVED, "—");
         }
         summary.setText("0 of " + tiles.size() + " arrived");
     }
@@ -136,12 +163,6 @@ public final class CustomerBoard extends VBox {
         ObservableList<String> classes = tile.box().getStyleClass();
         if (classes.size() != 2 || !classes.get(1).equals(stage.styleClass())) {
             classes.setAll("customer-tile", stage.styleClass());
-        }
-    }
-
-    private static void setTip(Tile tile, String text) {
-        if (!text.equals(tile.tooltip().getText())) {
-            tile.tooltip().setText(text);
         }
     }
 

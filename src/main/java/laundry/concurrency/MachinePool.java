@@ -140,11 +140,23 @@ public final class MachinePool {
 
     /** Returns a machine after a normal cycle. */
     public void release(Machine machine, Customer customer) {
+        release(machine, customer, true);
+    }
+
+    /**
+     * Returns a machine.
+     *
+     * @param cycleCompleted false when the cycle was cut short (simulation stopped); the time used
+     *                       still counts as busy time, but not as a completed cycle
+     */
+    public void release(Machine machine, Customer customer, boolean cycleCompleted) {
         lock.lock();
         try {
             requireOccupant(machine, customer);
             machine.busyNanos += System.nanoTime() - machine.timerStartNanos;
-            machine.completedCycles++;
+            if (cycleCompleted) {
+                machine.completedCycles++;
+            }
             machine.status = MachineStatus.AVAILABLE;
             machine.occupant = null;
             machine.lastCustomerId = customer.id();

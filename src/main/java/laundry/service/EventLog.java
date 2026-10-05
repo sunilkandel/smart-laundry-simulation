@@ -1,6 +1,7 @@
 package laundry.service;
 
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -27,6 +28,15 @@ public final class EventLog {
     // Copy-on-write: listeners are rarely added, but every customer thread iterates over them.
     private final List<Consumer<SimulationEvent>> listeners = new CopyOnWriteArrayList<>();
     private volatile long startNanos = System.nanoTime();
+    // Every event of the run, in publication order, for the exported report (a few hundred entries).
+    private final List<SimulationEvent> history = new ArrayList<>();   // guarded by itself
+
+    /** A copy of every event published so far, oldest first. */
+    public List<SimulationEvent> history() {
+        synchronized (history) {
+            return List.copyOf(history);
+        }
+    }
 
     public void addListener(Consumer<SimulationEvent> listener) {
         listeners.add(Objects.requireNonNull(listener));
@@ -45,6 +55,9 @@ public final class EventLog {
         long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000;
         SimulationEvent event = new SimulationEvent(elapsedMs, LocalTime.now(), subject,
                 Thread.currentThread().getName(), type, resource, message);
+        synchronized (history) {
+            history.add(event);
+        }
         for (Consumer<SimulationEvent> listener : listeners) {
             try {
                 listener.accept(event);

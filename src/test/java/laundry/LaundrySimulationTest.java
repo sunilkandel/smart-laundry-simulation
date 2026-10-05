@@ -199,7 +199,7 @@ class LaundrySimulationTest {
     @Test
     void reportContainsRequiredStatisticsEveryMachineAndEveryCustomer() throws Exception {
         Run run = runToEnd(SimulationConfig.builder().timeScale(FAST).build());
-        String report = laundry.report.RunReport.build(run.simulation(), run.events());
+        String report = laundry.report.RunReport.build(run.simulation());
         assertTrue(report.contains("Total customers served        : 50 / 50"));
         assertTrue(report.contains("Max concurrent washers in use"));
         for (String machine : List.of("Washer-06", "Dryer-04", "Kiosk-02")) {
@@ -242,6 +242,16 @@ class LaundrySimulationTest {
                 .anyMatch(t -> t.getName().startsWith("Customer-") && t.isAlive());
         assertTrue(!customerThreadAlive, "a customer thread survived stop()");
         assertTrue(simulation.customers().size() < 50, "stop should have prevented further arrivals");
+
+        // Review finding: cycles cut short by Stop must not be counted as completed cycles.
+        List<SimulationEvent> history = simulation.events().history();
+        for (MachineType type : MachineType.values()) {
+            for (MachineSnapshot machine : simulation.machines(type)) {
+                long releasedInLog = history.stream().filter(e -> e.type() == EventType.RELEASED
+                        && machine.name().equals(e.resource())).count();
+                assertEquals(releasedInLog, machine.completedCycles(), machine.name() + " counted an interrupted cycle");
+            }
+        }
     }
 
     // TEST 16, 17, 18: bonus congested scenario

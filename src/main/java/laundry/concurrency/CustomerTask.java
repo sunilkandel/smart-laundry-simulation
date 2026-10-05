@@ -137,6 +137,7 @@ public final class CustomerTask implements Runnable {
         Machine machine = pool.acquire(customer, config.realNanos(cycleMs));
         stats.recordWait(pool.type(), System.nanoTime() - queuedAt);
         boolean failed = false;
+        boolean finished = false;
         try {
             customer.moveTo(usingState, machine.name());
             log.customer(customer, EventType.ACQUIRED, machine.name(),
@@ -151,16 +152,18 @@ public final class CustomerTask implements Runnable {
                         + seconds(failAfterMs) + " of " + activity.toLowerCase() + ", releasing it for reset");
             } else {
                 sleepSimulated(cycleMs);
+                finished = true;
                 // Logged before the release so the log never shows the next customer taking the machine first.
                 log.customer(customer, EventType.RELEASED, machine.name(),
                         activity + " finished, releasing " + machine.name());
             }
         } finally {
             // Always runs, including on interrupt, so a machine can never stay occupied forever.
+            // A cycle cut short by Stop is released but not counted as completed.
             if (failed) {
                 pool.releaseAfterFailure(machine, customer, config.realNanos(resetMs));
             } else {
-                pool.release(machine, customer);
+                pool.release(machine, customer, finished);
             }
         }
         return !failed;

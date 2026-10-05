@@ -24,7 +24,8 @@ public final class RunReport {
     private RunReport() {
     }
 
-    public static String build(LaundrySimulation sim, List<SimulationEvent> events) {
+    public static String build(LaundrySimulation sim) {
+        List<SimulationEvent> events = sim.events().history();
         SimulationConfig c = sim.config();
         StatisticsSnapshot s = sim.statistics();
         StringBuilder out = new StringBuilder();

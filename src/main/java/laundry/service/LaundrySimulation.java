@@ -150,8 +150,13 @@ public final class LaundrySimulation {
         }
         long lastCustomerDone = System.nanoTime();
         resetTimer.shutdown();
+        // A machine that failed just before the end is still resetting; wait for the longest reset
+        // (scaled to real time) so the run never ends with a machine left FAILED.
+        long longestResetMs = config.realMillis(Math.max(config.washerResetMs(), config.kioskResetMs()));
         try {
-            resetTimer.awaitTermination(THREAD_JOIN_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            if (!resetTimer.awaitTermination(longestResetMs + THREAD_JOIN_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                LOGGER.warning("Machine resets still pending at the end of the run");
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return;

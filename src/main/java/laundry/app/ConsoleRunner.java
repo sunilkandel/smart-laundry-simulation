@@ -2,13 +2,10 @@ package laundry.app;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import laundry.config.SimulationConfig;
-import laundry.model.SimulationEvent;
 import laundry.model.StatisticsSnapshot;
 import laundry.report.ReportExporter;
 import laundry.report.RunReport;
@@ -29,28 +26,51 @@ public final class ConsoleRunner {
     private ConsoleRunner() {
     }
 
+    private static final String USAGE =
+            "Usage: ConsoleRunner [normal|congested] [--save-report]";
+    /** How long the shutdown hook waits for the final report to be printed and saved. */
+    private static final long REPORT_GRACE_SECONDS = 10;
+
     public static void main(String[] args) throws InterruptedException {
-        List<String> options = List.of(args);
-        boolean congested = options.contains("congested");
-        boolean saveReport = options.contains("--save-report");
+        boolean congested = false;
+        boolean saveReport = false;
+        for (String arg : args) {
+            switch (arg.toLowerCase()) {
+                case "normal" -> congested = false;
+                case "congested" -> congested = true;
+                case "--save-report" -> saveReport = true;
+                default -> {
+                    // Reject typos instead of silently running something else.
+                    System.err.println("Unknown argument: " + arg);
+                    System.err.println(USAGE);
+                    System.exit(2);
+                }
+            }
+        }
         SimulationConfig config = congested ? SimulationConfig.congested() : SimulationConfig.standard();
+        boolean save = saveReport;
 
         LaundrySimulation simulation = new LaundrySimulation(config);
         CountDownLatch finished = new CountDownLatch(1);
-        List<SimulationEvent> events = Collections.synchronizedList(new ArrayList<>());
         simulation.events().addListener(event -> System.out.println(event.toLogLine()));
-        simulation.events().addListener(events::add);
-        // The report is printed by whichever thread ends the run. On Ctrl+C that is the shutdown hook,
-        // and the JVM may halt as soon as the hook returns, before main could print anything.
+        // The report is produced by whichever thread ends the run (the monitor, or the shutdown hook on Ctrl+C).
         simulation.onFinished(phase -> {
             printReport(simulation);
-            if (saveReport) {
-                saveReport(simulation, events);
+            if (save) {
+                saveReport(simulation);
             }
             finished.countDown();
         });
-        // Ctrl+C stops the threads cleanly instead of killing them in the middle of a cycle.
-        Thread shutdownHook = new Thread(simulation::stop, "Shutdown-Hook");
+        // Ctrl+C stops the threads cleanly. The hook then waits for the report, because the JVM halts as
+        // soon as the hook returns, which could otherwise cut off a report that is still being written.
+        Thread shutdownHook = new Thread(() -> {
+            simulation.stop();
+            try {
+                finished.await(REPORT_GRACE_SECONDS, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, "Shutdown-Hook");
         Runtime.getRuntime().addShutdownHook(shutdownHook);
 
         simulation.start();
@@ -58,19 +78,15 @@ public final class ConsoleRunner {
         try {
             Runtime.getRuntime().removeShutdownHook(shutdownHook);
         } catch (IllegalStateException shutdownInProgress) {
-            // Ctrl+C: the hook is already running and has printed the report.
+            // Ctrl+C: the hook is already running and waits for the report.
         }
     }
 
-    private static void saveReport(LaundrySimulation simulation, List<SimulationEvent> events) {
+    private static void saveReport(LaundrySimulation simulation) {
         try {
             Path file = ReportExporter.reportsDirectory()
                     .resolve(ReportExporter.defaultFileName(simulation.config().scenario()));
-            List<SimulationEvent> copy;
-            synchronized (events) {
-                copy = List.copyOf(events);
-            }
-            System.out.println("Report saved to " + ReportExporter.write(file, RunReport.build(simulation, copy)));
+            System.out.println("Report saved to " + ReportExporter.write(file, RunReport.build(simulation)));
         } catch (IOException e) {
             System.err.println("Could not save the report: " + e.getMessage());
         }

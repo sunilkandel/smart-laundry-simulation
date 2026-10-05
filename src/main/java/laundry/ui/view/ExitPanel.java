@@ -8,7 +8,6 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -28,7 +27,7 @@ public final class ExitPanel extends VBox {
     private final Label average = new Label();
     private final ObservableList<String> rows = FXCollections.observableArrayList();
     private final ListView<String> list = new ListView<>(rows);
-    private int shownCount = -1;
+    private long shownCount = -1;
 
     public ExitPanel() {
         getStyleClass().add("exit-panel");
@@ -40,13 +39,6 @@ public final class ExitPanel extends VBox {
         list.getStyleClass().add("exit-list");
         list.setFocusTraversable(false);
         list.setPlaceholder(new Label("Nobody has left yet."));
-        list.setCellFactory(v -> new ListCell<>() {
-            @Override
-            protected void updateItem(String item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty ? null : item);
-            }
-        });
         VBox.setVgrow(list, Priority.ALWAYS);
         getChildren().addAll(header, list);
         clear();
@@ -56,13 +48,14 @@ public final class ExitPanel extends VBox {
      * @param toClock converts a System.nanoTime() value to the simulation clock in ms
      */
     public void update(List<CustomerSnapshot> customers, LongUnaryOperator toClock) {
+        long leftCount = customers.stream().filter(c -> c.state() == CustomerState.COMPLETED).count();
+        if (leftCount == shownCount) {
+            return;   // only sort and rebuild when someone new has left
+        }
         List<CustomerSnapshot> left = customers.stream()
                 .filter(c -> c.state() == CustomerState.COMPLETED)
                 .sorted(Comparator.comparingLong(CustomerSnapshot::finishedNanos).reversed())
                 .toList();
-        if (left.size() == shownCount) {
-            return;   // only rebuild when someone new has left
-        }
         shownCount = left.size();
         title.setText("Left the laundry · " + left.size());
         average.setText(left.isEmpty() ? "" : "avg visit " + TimeFormat.seconds(
