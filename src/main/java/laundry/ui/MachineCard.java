@@ -11,49 +11,39 @@ import javafx.scene.layout.VBox;
 
 import laundry.model.MachineSnapshot;
 import laundry.model.MachineStatus;
-import laundry.model.MachineType;
 import laundry.util.TimeFormat;
 
 /**
- * Compact panel for one machine. It only shows a snapshot of the real machine state; it has no
- * timer or animation of its own. Status is shown as text (badge) and colour, never colour alone.
+ * Compact panel for one machine. It only shows a snapshot of the real machine state and has no
+ * timer or animation of its own. Status is shown as text (badge) as well as colour.
  */
 final class MachineCard extends VBox {
-
-    /** Fixed card width (matches app.css) so sections can size their grids. */
-    static final double WIDTH = 190;
 
     private static final PseudoClass AVAILABLE = PseudoClass.getPseudoClass("available");
     private static final PseudoClass BUSY = PseudoClass.getPseudoClass("busy");
     private static final PseudoClass FAILED = PseudoClass.getPseudoClass("failed");
     private static final PseudoClass OFFLINE = PseudoClass.getPseudoClass("offline");
 
-    private final Label name = new Label();
     private final Label badge = new Label();
     private final Label occupant = new Label();
-    private final Label detail = new Label();
+    private final Label timer = new Label();
     private final ProgressBar progress = new ProgressBar(0);
 
     MachineCard(String machineName) {
         getStyleClass().add("machine-card");
-        name.setText(machineName);
+        Label name = new Label(machineName);
         name.getStyleClass().add("machine-name");
         badge.getStyleClass().add("badge");
         occupant.getStyleClass().add("machine-occupant");
-        detail.getStyleClass().add("machine-detail");
+        timer.getStyleClass().add("machine-timer");
+        timer.setMinWidth(Region.USE_PREF_SIZE);
         progress.getStyleClass().add("machine-progress");
         progress.setMaxWidth(Double.MAX_VALUE);
 
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox top = new HBox(6, name, spacer, badge);
-        top.setAlignment(Pos.CENTER_LEFT);
-        getChildren().addAll(top, occupant, progress, detail);
+        getChildren().addAll(row(name, badge), row(occupant, timer), progress);
     }
 
-    /**
-     * @param offlineNote text for an out-of-service machine (e.g. owner status for the counter)
-     */
+    /** @param offlineNote shown for an out-of-service machine (e.g. the owner's status) */
     void show(MachineSnapshot machine, String offlineNote) {
         MachineStatus status = machine.status();
         pseudoClassStateChanged(AVAILABLE, status == MachineStatus.AVAILABLE);
@@ -65,32 +55,37 @@ final class MachineCard extends VBox {
         switch (status) {
             case BUSY -> {
                 occupant.setText(machine.customerId());
-                detail.setText(activity(machine.type()) + " · " + TimeFormat.seconds(machine.remainingMs()) + " left");
+                timer.setText(TimeFormat.seconds(machine.remainingMs()) + " left");
                 progress.setProgress(machine.progress());
             }
             case FAILED -> {
-                occupant.setText("Failed: " + machine.customerId());
-                detail.setText("Resetting · " + TimeFormat.seconds(machine.remainingMs()));
+                occupant.setText("Failed · " + shortCustomer(machine.customerId()));
+                timer.setText("back in " + TimeFormat.seconds(machine.remainingMs()));
                 progress.setProgress(machine.progress());
             }
             case OUT_OF_SERVICE -> {
-                occupant.setText("Not in use");
-                detail.setText(offlineNote);
+                occupant.setText(offlineNote);
+                timer.setText("");
                 progress.setProgress(0);
             }
             default -> {
                 occupant.setText("Free");
-                detail.setText("Ready for next customer");
+                timer.setText("");
                 progress.setProgress(0);
             }
         }
     }
 
-    private static String activity(MachineType type) {
-        return switch (type) {
-            case WASHER -> "Washing";
-            case DRYER -> "Drying";
-            case PAYMENT -> "Payment";
-        };
+    private static String shortCustomer(String customerId) {
+        // "Customer-07" -> "C07" so the failure text fits on one line
+        return customerId == null ? "?" : "C" + customerId.substring(customerId.length() - 2);
+    }
+
+    private static HBox row(Label left, Label right) {
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox row = new HBox(6, left, spacer, right);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 }

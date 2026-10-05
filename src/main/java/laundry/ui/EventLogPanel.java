@@ -36,8 +36,6 @@ final class EventLogPanel extends VBox {
 
     EventLogPanel() {
         getStyleClass().add("log-panel");
-        Label title = new Label("Event log");
-        title.getStyleClass().add("section-title");
         count.getStyleClass().add("section-meta");
         Label columns = new Label("wall clock · sim clock · who · thread · event");
         columns.getStyleClass().add("section-meta");
@@ -50,7 +48,7 @@ final class EventLogPanel extends VBox {
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox header = new HBox(10, title, count, columns, spacer, follow, clear);
+        HBox header = new HBox(10, count, columns, spacer, follow, clear);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("log-header");
 

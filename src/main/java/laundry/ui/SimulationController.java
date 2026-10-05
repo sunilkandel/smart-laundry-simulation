@@ -16,6 +16,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.SplitPane;
+import javafx.scene.control.Tab;
+import javafx.scene.control.TabPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -28,6 +30,7 @@ import laundry.config.SimulationConfig;
 import laundry.model.CustomerSnapshot;
 import laundry.model.CustomerState;
 import laundry.model.MachineSnapshot;
+import laundry.model.MachineStatus;
 import laundry.model.MachineType;
 import laundry.model.OwnerStatus;
 import laundry.model.SimulationEvent;
@@ -67,9 +70,11 @@ final class SimulationController {
     private final Button stop = new Button("Stop");
     private final Button reset = new Button("Reset");
 
-    private final MachineSection washers = new MachineSection("Washers", 3);
-    private final MachineSection dryers = new MachineSection("Dryers", 2);
-    private final MachineSection payment = new MachineSection("Payment", 1);
+    private final FlowStrip flowStrip = new FlowStrip();
+    private final StageColumn washers = new StageColumn(1, "Washing", "stage-washing");
+    private final StageColumn dryers = new StageColumn(2, "Drying", "stage-drying");
+    private final StageColumn payment = new StageColumn(3, "Payment", "stage-paying");
+    private final CustomerBoard board = new CustomerBoard();
     private final StatisticsPanel statistics = new StatisticsPanel();
     private final CustomerTable customerTable = new CustomerTable();
     private final EventLogPanel eventLog = new EventLogPanel();
@@ -87,31 +92,47 @@ final class SimulationController {
         showIdleFloor();
     }
 
+    /**
+     * Layout, read left to right in the order a customer moves:
+     * flow summary on top, then the three stages (each with its own queue and machines) side by side,
+     * the board of all customers and the statistics on the right, and the log/table tabs at the bottom.
+     */
     Parent buildView() {
         BorderPane root = new BorderPane();
         root.getStyleClass().add("app-root");
-        root.setTop(buildHeader());
+        root.setTop(new VBox(buildHeader(), flowStrip));
 
-        VBox floor = new VBox(14, washers, new HBox(14, dryers, payment));
-        floor.getStyleClass().add("floor");
-        ScrollPane floorScroll = new ScrollPane(floor);
-        floorScroll.setFitToWidth(true);
-        floorScroll.getStyleClass().add("floor-scroll");
-        // The machine floor keeps its designed width; extra window width goes to the table side.
-        floorScroll.setMinWidth(Region.USE_PREF_SIZE);
-        SplitPane.setResizableWithParent(floorScroll, false);
+        HBox stages = new HBox(0, washers, arrow(), dryers, arrow(), payment);
+        stages.getStyleClass().add("stages");
+        stages.setMinWidth(Region.USE_PREF_SIZE);
 
-        VBox side = new VBox(10, statistics, customerTable);
+        VBox side = new VBox(12, board, statistics);
         side.getStyleClass().add("side");
-        VBox.setVgrow(customerTable, Priority.ALWAYS);
+        HBox.setHgrow(side, Priority.ALWAYS);
 
-        SplitPane work = new SplitPane(floorScroll, side);
-        work.setDividerPositions(0.5);
-        SplitPane main = new SplitPane(work, eventLog);
+        HBox work = new HBox(16, stages, side);
+        work.getStyleClass().add("work-area");
+        ScrollPane workScroll = new ScrollPane(work);
+        workScroll.setFitToWidth(true);
+        workScroll.setFitToHeight(true);
+        workScroll.getStyleClass().add("work-scroll");
+
+        TabPane bottom = new TabPane(new Tab("Event log", eventLog), new Tab("Customer table", customerTable));
+        bottom.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        bottom.getSelectionModel().selectFirst();
+        bottom.getStyleClass().add("bottom-tabs");
+
+        SplitPane main = new SplitPane(workScroll, bottom);
         main.setOrientation(Orientation.VERTICAL);
-        main.setDividerPositions(0.72);
+        main.setDividerPositions(0.74);
         root.setCenter(main);
         return root;
+    }
+
+    private static Label arrow() {
+        Label arrow = new Label("›");
+        arrow.getStyleClass().add("stage-arrow");
+        return arrow;
     }
 
     private Parent buildHeader() {
@@ -229,6 +250,7 @@ final class SimulationController {
 
         List<CustomerSnapshot> customers = sim.customers();
         renderFloor(sim, customers);
+        board.update(customers);
         long inside = customers.stream().filter(c -> !c.state().isTerminal()).count();
         statistics.update(sim.statistics(), sim, inside);
         customerTable.update(customers);
@@ -237,12 +259,32 @@ final class SimulationController {
 
     private void renderFloor(LaundrySimulation sim, List<CustomerSnapshot> customers) {
         OwnerStatus owner = sim.ownerStatus();
-        washers.update(sim.machines(MachineType.WASHER), waiting(customers, CustomerState.WAITING_FOR_WASHER),
-                m -> "Out of service");
-        dryers.update(sim.machines(MachineType.DRYER), waiting(customers, CustomerState.WAITING_FOR_DRYER),
-                m -> "Out of service");
-        payment.update(sim.machines(MachineType.PAYMENT), waiting(customers, CustomerState.WAITING_FOR_PAYMENT),
+        List<MachineSnapshot> washerStates = sim.machines(MachineType.WASHER);
+        List<MachineSnapshot> dryerStates = sim.machines(MachineType.DRYER);
+        List<MachineSnapshot> paymentStates = sim.machines(MachineType.PAYMENT);
+        washers.update(washerStates, waiting(customers, CustomerState.WAITING_FOR_WASHER), m -> "Out of service");
+        dryers.update(dryerStates, waiting(customers, CustomerState.WAITING_FOR_DRYER), m -> "Out of service");
+        payment.update(paymentStates, waiting(customers, CustomerState.WAITING_FOR_PAYMENT),
                 m -> offlinePaymentNote(m, owner));
+        payment.setNote(ownerNote(sim, owner));
+        flowStrip.update(customers, sim.config().customerCount(), inService(washerStates), inService(dryerStates),
+                inService(paymentStates));
+    }
+
+    private static int inService(List<MachineSnapshot> machines) {
+        return (int) machines.stream().filter(m -> m.status() != MachineStatus.OUT_OF_SERVICE).count();
+    }
+
+    private static String ownerNote(LaundrySimulation sim, OwnerStatus owner) {
+        return switch (owner) {
+            case NOT_NEEDED -> null;
+            case NOT_CALLED -> "Both kiosks are broken today. The owner will be called when "
+                    + sim.config().ownerCallQueueLength() + " customers are waiting to pay.";
+            case ON_THE_WAY -> "Owner called at " + sim.ownerCalledAtQueueLength()
+                    + " waiting and is on the way.";
+            case AT_COUNTER -> "Owner arrived (called at " + sim.ownerCalledAtQueueLength()
+                    + " waiting) and is taking payments at the Owner-Desk.";
+        };
     }
 
     /** Before a run, show the empty laundry. A simulation that is never started creates no threads. */
@@ -266,7 +308,7 @@ final class SimulationController {
         return customers.stream()
                 .filter(c -> c.state() == state)
                 .sorted(Comparator.comparingLong(CustomerSnapshot::timeInStateMs).reversed())
-                .map(c -> String.format("C%02d", c.number()))
+                .map(c -> CustomerStage.shortId(c.number()))
                 .toList();
     }
 
@@ -275,6 +317,8 @@ final class SimulationController {
         washers.clear();
         dryers.clear();
         payment.clear();
+        board.clear();
+        flowStrip.clear(SimulationConfig.standard().customerCount());
         statistics.clear();
         customerTable.clear();
         eventLog.clear();
