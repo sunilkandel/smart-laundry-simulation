@@ -20,6 +20,18 @@ public final class TimeFormat {
         return String.format("%02d:%02d.%d", minutes, seconds, (millis % 1_000) / 100);
     }
 
+    /** Long durations for all-time totals: {@code 45.2 s}, {@code 52 min 10 s}, {@code 3 h 05 min}. */
+    public static String duration(long millis) {
+        if (millis < 60_000) {
+            return seconds(millis);
+        }
+        long totalSeconds = millis / 1_000;
+        long hours = totalSeconds / 3_600;
+        long minutes = (totalSeconds % 3_600) / 60;
+        return hours > 0 ? String.format("%d h %02d min", hours, minutes)
+                : String.format("%d min %02d s", minutes, totalSeconds % 60);
+    }
+
     /** {@code 4.2 s}. */
     public static String seconds(double millis) {
         return String.format("%.1f s", millis / 1_000.0);

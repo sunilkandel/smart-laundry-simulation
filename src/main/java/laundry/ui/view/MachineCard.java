@@ -1,5 +1,6 @@
 package laundry.ui.view;
 
+import java.util.function.Function;
 import java.util.function.LongUnaryOperator;
 
 import javafx.css.PseudoClass;
@@ -16,6 +17,7 @@ import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
 import atlantafx.base.controls.Popover;
+import laundry.history.MachineLifetime;
 import laundry.model.MachineSnapshot;
 import laundry.model.MachineStatus;
 import laundry.util.TimeFormat;
@@ -44,6 +46,7 @@ public final class MachineCard extends VBox {
     private LongUnaryOperator latestToClock = nanos -> 0;
     private Popover popover;          // created on first click
     private MachineDetails details;
+    private Function<MachineSnapshot, MachineLifetime> lifetimeSource = m -> MachineLifetime.NONE;
 
     public MachineCard(String machineName) {
         getStyleClass().add("machine-card");
@@ -122,8 +125,13 @@ public final class MachineCard extends VBox {
         latestElapsedMs = elapsedMs;
         latestToClock = toClock;
         if (popover != null && popover.isShowing()) {
-            details.show(machine, elapsedMs, toClock);
+            details.show(machine, lifetimeSource.apply(machine), elapsedMs, toClock);
         }
+    }
+
+    /** Where the detail panel gets the machine's all-time totals (including the current run). */
+    void setLifetimeSource(Function<MachineSnapshot, MachineLifetime> source) {
+        lifetimeSource = source;
     }
 
     static String badgeText(MachineStatus status) {
@@ -150,7 +158,7 @@ public final class MachineCard extends VBox {
             popover.hide();
             return;
         }
-        details.show(latest, latestElapsedMs, latestToClock);
+        details.show(latest, lifetimeSource.apply(latest), latestElapsedMs, latestToClock);
         popover.show(this);
     }
 

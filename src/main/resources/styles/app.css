@@ -682,3 +682,9 @@
 .timeline-canvas {
     -fx-background-color: white;
 }
+
+.details-section {
+    -fx-font-family: "Inter SemiBold";
+    -fx-font-size: 10px;
+    -fx-text-fill: -ink-muted;
+}

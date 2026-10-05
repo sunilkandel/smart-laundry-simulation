@@ -2,6 +2,7 @@ package laundry.ui;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -56,6 +57,8 @@ import laundry.model.OwnerStatus;
 import laundry.model.SimulationEvent;
 import laundry.model.StatisticsSnapshot;
 import laundry.service.LaundrySimulation;
+import laundry.history.MachineHistoryStore;
+import laundry.history.MachineLifetime;
 import laundry.report.ReportExporter;
 import laundry.report.RunReport;
 import laundry.ui.view.CustomerBoard;
@@ -93,6 +96,8 @@ public final class SimulationController {
     // UI state below is only touched on the FX Application Thread.
     private LaundrySimulation simulation;
     private boolean stopRequested;
+    private boolean runRecorded;              // this run's totals already added to the machine history
+    private final MachineHistoryStore history;
 
     private final ConcurrentLinkedQueue<SimulationEvent> pendingEvents = new ConcurrentLinkedQueue<>();
     private final Timeline refresher = new Timeline(new KeyFrame(REFRESH_INTERVAL, e -> refresh()));
@@ -124,7 +129,9 @@ public final class SimulationController {
     private long lastTimelineDraw;
     private BorderPane root;
 
-    public SimulationController() {
+    /** @param history all-time machine totals, loaded before the window opens */
+    public SimulationController(MachineHistoryStore history) {
+        this.history = history;
         refresher.setCycleCount(Timeline.INDEFINITE);
         startNormal.getStyleClass().add("button-live");
         stop.getStyleClass().add("button-off");
@@ -148,6 +155,9 @@ public final class SimulationController {
         export.setOnAction(e -> exportReport());
         board.setOnSelect(this::onCustomerSelected);
         payment.useFiller(exitPanel);
+        for (StageColumn column : List.of(washers, dryers, payment)) {
+            column.setLifetimeSource(this::allTimeTotals);
+        }
         // Recognition rather than recall: every control explains itself and shows its shortcut.
         startNormal.setTooltip(tip("Start the selected scenario with 50 customers (F5)"));
         scenarioChoice.setTooltip(tip("Normal day: the assignment's requirements.\n"
@@ -204,6 +214,10 @@ public final class SimulationController {
         SplitPane main = new SplitPane(workScroll, bottom);
         main.setOrientation(Orientation.VERTICAL);
         main.setDividerPositions(0.8);
+        // The timeline needs room for one row per machine: give the bottom panel more height while
+        // its tab is open, and hand it back to the laundry floor afterwards.
+        timelineTab.selectedProperty().addListener((obs, was, selected) ->
+                main.setDividerPositions(selected ? 0.6 : 0.8));
         root.setCenter(main);
         return root;
     }
@@ -317,6 +331,7 @@ public final class SimulationController {
         next.onFinished(phase -> Platform.runLater(() -> onFinished(next)));
         simulation = next;
         stopRequested = false;
+        runRecorded = false;
         scenario.setText(config.scenario().label());
         next.start();
         showStatus("Running", "running");
@@ -349,6 +364,7 @@ public final class SimulationController {
         }
         refresh();
         drawTimeline(finished, true);
+        recordRun(finished, true);
         refresher.stop();
         if (finished.phase() == LaundrySimulation.Phase.COMPLETED) {
             showStatus("Completed", "completed");
@@ -408,7 +424,46 @@ public final class SimulationController {
         refresher.stop();
         if (simulation != null) {
             simulation.stop();
+            // The FX thread is closing, so the finish callback may never run: record the run here.
+            recordRun(simulation, false);
         }
+    }
+
+    /**
+     * Adds a finished run to the all-time machine history. The in-memory update happens here on the
+     * FX thread together with the {@code runRecorded} flag, so the detail panel never counts the run
+     * twice; the file itself is written on a background thread (or directly when the app is closing).
+     */
+    private void recordRun(LaundrySimulation finished, boolean saveInBackground) {
+        if (runRecorded || finished != simulation) {
+            return;
+        }
+        List<MachineSnapshot> machines = new ArrayList<>();
+        for (MachineType type : MachineType.values()) {
+            machines.addAll(finished.machines(type));
+        }
+        history.addRun(machines, finished.statistics().customersServed(), LocalDate.now());
+        runRecorded = true;
+        Runnable save = () -> {
+            try {
+                history.save();
+            } catch (IOException e) {
+                LOGGER.log(Level.WARNING, "Could not save the machine history", e);
+            }
+        };
+        if (saveInBackground) {
+            Thread writer = new Thread(save, "History-Writer");
+            writer.setDaemon(true);
+            writer.start();
+        } else {
+            save.run();
+        }
+    }
+
+    /** All-time totals for a machine, counting the run in progress until it has been recorded. */
+    private MachineLifetime allTimeTotals(MachineSnapshot machine) {
+        MachineLifetime stored = history.lifetime(machine.name());
+        return simulation == null || runRecorded ? stored : stored.plus(machine, LocalDate.now());
     }
 
     // --- rendering (FX thread) ---

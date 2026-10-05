@@ -11,6 +11,7 @@ import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
 import atlantafx.base.theme.PrimerLight;
+import laundry.history.MachineHistoryStore;
 import laundry.ui.SimulationController;
 
 /** JavaFX entry point. Theme: AtlantaFX Primer Light, with a small app stylesheet layered on top. */
@@ -24,13 +25,20 @@ public final class LaundryApp extends Application {
         "JetBrainsMono-Regular.ttf", "JetBrainsMono-Medium.ttf"};
 
     private SimulationController controller;
+    private MachineHistoryStore history;
+
+    /** Runs before the window opens and off the JavaFX thread, so reading the history file is fine here. */
+    @Override
+    public void init() {
+        history = MachineHistoryStore.load(MachineHistoryStore.DEFAULT_FILE);
+    }
 
     @Override
     public void start(Stage stage) {
         loadFonts();
         Application.setUserAgentStylesheet(new PrimerLight().getUserAgentStylesheet());
 
-        controller = new SimulationController();
+        controller = new SimulationController(history);
         Scene scene = new Scene(controller.buildView(), 1440, 940);
         scene.getStylesheets().add(LaundryApp.class.getResource("/styles/app.css").toExternalForm());
         controller.installShortcuts(scene);

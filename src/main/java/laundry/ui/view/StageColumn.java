@@ -13,6 +13,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import laundry.history.MachineLifetime;
 import laundry.model.MachineSnapshot;
 import laundry.model.MachineStatus;
 import laundry.util.TimeFormat;
@@ -36,6 +37,7 @@ public final class StageColumn extends VBox {
     private final List<MachineCard> cardViews = new ArrayList<>();
     private final List<String> shownNames = new ArrayList<>();
     private boolean stretchMachines = true;
+    private Function<MachineSnapshot, MachineLifetime> lifetimeSource = m -> MachineLifetime.NONE;
 
     public StageColumn(int step, String title, String stageClass) {
         getStyleClass().addAll("stage-column", stageClass);
@@ -93,9 +95,15 @@ public final class StageColumn extends VBox {
             }
         }
         String inUse = inService == 0 ? "No machine in service" : busy + " of " + inService + " busy";
-        usage.setText(inUse + (broken > 0 ? " · " + broken + " out of order" : "")
+        usage.setText(inUse + (broken > 0 ? " · " + broken + " broken" : "")
                 + " · avg wait " + TimeFormat.seconds(averageWaitMs));
         showQueue(waitingIds);
+    }
+
+    /** Source of each machine's all-time totals for its detail panel. */
+    public void setLifetimeSource(Function<MachineSnapshot, MachineLifetime> source) {
+        lifetimeSource = source;
+        cardViews.forEach(card -> card.setLifetimeSource(source));
     }
 
     /** Instead of stretching the machines, keep them compact and let {@code filler} take the remaining height. */
@@ -157,6 +165,7 @@ public final class StageColumn extends VBox {
         shownNames.addAll(names);
         for (String name : names) {
             MachineCard card = new MachineCard(name);
+            card.setLifetimeSource(lifetimeSource);
             if (stretchMachines) {
                 VBox.setVgrow(card, Priority.ALWAYS);
             }

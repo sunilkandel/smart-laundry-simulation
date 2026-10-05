@@ -77,11 +77,13 @@ The packaged jar contains the JavaFX libraries for the operating system it was b
 
 | Control | Shortcut | What it does |
 |---------|----------|--------------|
-| **Start simulation** | F5 | Starts the normal day with 50 customers. It is disabled while a run is in progress, so there can never be two sets of customers. |
-| **Run congested scenario** | F6 | Starts the bonus scenario: both kiosks are broken for the day. |
+| **Scenario menu** | | Normal day (the assignment), Congested day (bonus) or Breakdown day (extra, see below). |
+| **Start** | F5 | Starts the selected scenario with 50 customers. Start and the menu are disabled while a run is in progress, so there can never be two sets of customers. |
 | **Stop** | Esc | Asks for confirmation, then interrupts every simulation thread, returns all machines and ends the run. |
 | **Reset** | Ctrl+R | Clears the screen after a run has completed or been stopped. |
 | **Export report** | Ctrl+E | After a run, saves a text report (settings, all statistics, a table per machine, a table per customer and the full event log) straight into the project's `reports/` folder, named by date, time and scenario, e.g. `reports/laundry-report-2026-10-05_234937-normal.txt`. The header confirms where it was saved. |
+| **Machine card** (click) | | Opens a small panel above the machine with its **all-time** record over every run on this computer (customers served, failed cycles, breakdowns, time in use, customers per run, first used), then a short summary of the current run and its recent customers. It updates live. |
+| **Machine timeline** tab | | One row per machine and one bar per customer cycle, drawn from the event log; overlapping bars are machines working at the same time. The bottom panel grows while this tab is open. |
 | **Customer tile** (click) | | Selects that customer: the journey panel shows every step they took, and the log can be filtered to them. Hovering a tile shows its full status. |
 | **All events / Failures only / Selected customer** | | Filters the event log. |
 | **Auto-scroll / Clear log** | Ctrl+L clears | Follow the newest log lines, or empty the log view. |
@@ -114,6 +116,18 @@ Press **Run congested scenario**. Both kiosks show OFFLINE, so customers who fin
 
 ![Congested scenario](docs/screenshots/congested-owner-called.png)
 
+### Extra: breakdown day
+
+This scenario is **not** part of the brief. It is an optional extension, and the normal and congested days are unchanged. Choose **Breakdown day (extra)** and press Start. At random times between 15 s and 45 s, one kiosk and one or two washers break down for good. A machine that is idle goes out of order immediately. A machine that is in use (or resetting after a failure) first finishes its current customer's cycle, so nobody loses a machine halfway through. Out-of-order machines show a white and dark grey OUT OF ORDER badge with the time they broke, and customers carry on with the remaining machines. In a test run Kiosk-01 broke after Customer-20's payment and Washer-01 and Washer-04 broke a few seconds later; all 50 customers were still served (1:56).
+
+![Machine timeline](docs/screenshots/machine-timeline.png)
+
+*The machine timeline during a normal run: every bar is one customer's cycle, so six washers, four dryers and two kiosks are visibly working at the same time.*
+
+### All-time machine history
+
+When a run ends (completed or stopped), every machine's totals for that run are added to `data/machine-history.properties` (created automatically, not committed). Clicking a machine shows these all-time totals, counting the current run live, so a washer that has served 1,000 customers over many runs says so. The console runner adds its runs to the same file. If the file is missing it starts from zero, and damaged entries are skipped rather than stopping the program.
+
 ## Architecture
 
 ```
@@ -129,6 +143,7 @@ laundry
 │                 StatisticsService - shared counters
 │                 EventLog          - structured event publishing
 ├── report/       RunReport (builds the text report), ReportExporter (reports/ folder, file names)
+├── history/      MachineHistoryStore, MachineLifetime (all-time machine totals in data/)
 ├── ui/           SimulationController - wires the window to a simulation (FX thread only)
 │   └── view/     FlowStrip, StageColumn, MachineCard, ExitPanel, CustomerBoard, JourneyPanel,
 │                 StatisticsPanel, CustomerTable, EventLogPanel, CustomerStage (shared colours/labels)
@@ -245,7 +260,7 @@ The interface was checked against Nielsen's ten usability heuristics:
 | User control and freedom | Stop and Reset at any time; tile selection and log filters can be changed freely; Auto-scroll can be switched off to read older lines. |
 | Consistency and standards | One colour per meaning everywhere (see Technologies); the same customer codes (C01 to C50) in tiles, queues, journey and exit list. |
 | Error prevention | Start is disabled while a run is active; Stop and closing during a run ask for confirmation, with "Keep running" as the default button. |
-| Recognition rather than recall | Legend above the customer board, labels on every state (never colour alone), tooltips on buttons (with shortcut), flow steps, tiles and machine cards. |
+| Recognition rather than recall | Legend above the customer board and the timeline, labels on every state (never colour alone), tooltips on buttons (with shortcut), flow steps, tiles and machine cards; a machine's full record is one click away instead of having to be remembered. |
 | Flexibility and efficiency | Keyboard shortcuts for every main action; one-key export (Ctrl+E) straight into the reports folder with a generated file name. |
 | Aesthetic and minimalist design | Neutral base, tints only on the stages, no decorative elements; detail (machine history, journey) appears where it is needed. |
 | Help users recover from errors | Export errors are shown in the header with the reason; a stopped run can be reset and started again. |
@@ -265,12 +280,13 @@ The brief leaves these points open. Each choice is a named value in `SimulationC
 6. In the congested scenario, customers keep arriving and washing even though nobody can pay. The owner arrives 3 s after the call and serves payments at a desk that does not fail.
 7. "Payment queue" means customers waiting for a payment point, not those already paying.
 8. Total time per customer is measured from arrival to successful payment.
+9. Breakdown day (extra scenario): one kiosk and one or two washers, chosen at random, break down at random times between 15 s and 45 s. A busy or resetting machine breaks down only when its current cycle or reset ends.
 
 ## Testing performed
 
 All results below were produced in this environment (Linux, OpenJDK 21.0.12). Nothing is copied from expected output.
 
-### Automated tests (`./mvnw test`): 17 tests, all passing
+### Automated tests (`./mvnw test`): 23 tests, all passing
 
 The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50-customer run takes a few seconds. `LaundrySimulationTest` also replays each run's event log machine by machine and fails if a machine is ever acquired while someone else holds it, released by the wrong customer, or used while it is resetting.
 
@@ -290,6 +306,9 @@ The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50
 | - | Per-machine cycle and failure counts add up to the run totals; every customer's journey visits washer, dryer and payment in order and its failure steps match the log | `machineCountersJourneysAndWaitTimesMatchTheRun` | Pass |
 | - | Exported report contains the required statistics, every machine, all 50 customer threads and the full log | `reportContainsRequiredStatisticsEveryMachineAndEveryCustomer` | Pass |
 | - | Reports are written into missing folders and named by date, time and scenario | `ReportExporterTest` | Pass |
+| - | Idle machine breakdown removes its capacity; a busy machine breaks only after its customer finishes; 16 threads using a pool while two machines break down (no double allocation, no lost permits) | `MachinePoolTest` (3 tests) | Pass |
+| - | Breakdown day: planned machines end out of order, everyone is served, and the log replay shows no machine used after it broke down | `breakdownDayTakesPlannedMachinesOutOfOrderAndStillServesEveryone` | Pass |
+| - | All-time history adds up across runs, survives reloading, and a damaged file does not stop the program | `MachineHistoryStoreTest` (2 tests) | Pass |
 
 The whole suite was also run 5 times in a row to look for timing-dependent failures: all 13 tests at that point passed in every run. A 14th test was added after the code review (below).
 
@@ -355,6 +374,15 @@ In the congested GUI run, `Customer-30-Thread` called the owner at 00:51.5 when 
 | Both kiosks down for the day; owner called at 30 queued | Done | `OwnerTask`, congested scenario |
 | GUI showing activity in the laundromat | Done | `laundry.ui` |
 
+**Extras (beyond the brief)**
+
+| Feature | Where |
+|---------|-------|
+| Breakdown day scenario (machines break down for good) | `BreakdownTask`, `MachinePool.breakDown` |
+| All-time machine history and machine detail panel | `laundry.history`, `MachineDetails` |
+| Machine timeline | `MachineTimeline` |
+| Customer journey, exit list, run report export | `JourneyPanel`, `ExitPanel`, `laundry.report` |
+
 ## Known limitations
 
 - Run length: the brief asks for about 60 seconds but also for arrivals every 0-3 s. 50 customers at an average gap of 1.5 s take about 75 s just to arrive, so with the required timings a run lasts about 1.5 minutes (2+ minutes congested). This matches the brief's other statement that a run should take 1-2 minutes. The arrival timing was not changed to hit 60 s.
@@ -383,10 +411,12 @@ smart-laundry-simulation/
 ├── mvnw, mvnw.cmd, .mvn/         Maven Wrapper
 ├── docs/screenshots/             Screenshots of real runs
 ├── reports/                      Exported run reports (created on first export, not committed)
+├── data/                         All-time machine history (created after the first run, not committed)
 └── src/
     ├── main/java/laundry/        Packages as listed under Architecture
     ├── main/resources/
     │   ├── styles/app.css        Colours, fonts and layout styling
     │   └── fonts/                Inter, Plus Jakarta Sans, JetBrains Mono (+ OFL licences)
-    └── test/java/laundry/        MachinePoolTest, LaundrySimulationTest, ReportExporterTest
+    └── test/java/laundry/        MachinePoolTest, LaundrySimulationTest, ReportExporterTest,
+                                  MachineHistoryStoreTest
 ```

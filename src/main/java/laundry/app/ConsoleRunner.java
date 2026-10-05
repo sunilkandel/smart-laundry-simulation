@@ -2,10 +2,16 @@ package laundry.app;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import laundry.config.SimulationConfig;
+import laundry.history.MachineHistoryStore;
+import laundry.model.MachineSnapshot;
+import laundry.model.MachineType;
 import laundry.model.StatisticsSnapshot;
 import laundry.report.ReportExporter;
 import laundry.report.RunReport;
@@ -56,6 +62,7 @@ public final class ConsoleRunner {
         // The report is produced by whichever thread ends the run (the monitor, or the shutdown hook on Ctrl+C).
         simulation.onFinished(phase -> {
             printReport(simulation);
+            recordHistory(simulation);
             if (save) {
                 saveReport(simulation);
             }
@@ -79,6 +86,21 @@ public final class ConsoleRunner {
             Runtime.getRuntime().removeShutdownHook(shutdownHook);
         } catch (IllegalStateException shutdownInProgress) {
             // Ctrl+C: the hook is already running and waits for the report.
+        }
+    }
+
+    /** Adds this run to the all-time machine history shared with the GUI (data/machine-history.properties). */
+    private static void recordHistory(LaundrySimulation simulation) {
+        MachineHistoryStore history = MachineHistoryStore.load(MachineHistoryStore.DEFAULT_FILE);
+        List<MachineSnapshot> machines = new ArrayList<>();
+        for (MachineType type : MachineType.values()) {
+            machines.addAll(simulation.machines(type));
+        }
+        history.addRun(machines, simulation.statistics().customersServed(), LocalDate.now());
+        try {
+            history.save();
+        } catch (IOException e) {
+            System.err.println("Could not save the machine history: " + e.getMessage());
         }
     }
 
