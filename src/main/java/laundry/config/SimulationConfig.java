@@ -23,6 +23,7 @@ public record SimulationConfig(
         long kioskResetMs,
         int ownerCallQueueLength,
         long ownerTravelMs,
+        DurationRange breakdownWindow,
         double timeScale) {
 
     /** Name of the manual payment point the owner opens in the congested scenario. */
@@ -43,7 +44,8 @@ public record SimulationConfig(
         if (!(timeScale > 0)) {
             throw new IllegalArgumentException("timeScale must be > 0");
         }
-        if (scenario == null || washTime == null || dryTime == null || paymentTime == null) {
+        if (scenario == null || washTime == null || dryTime == null || paymentTime == null
+                || breakdownWindow == null) {
             throw new IllegalArgumentException("Scenario and duration ranges are required");
         }
     }
@@ -63,6 +65,10 @@ public record SimulationConfig(
 
     public boolean kiosksOutOfService() {
         return scenario == Scenario.CONGESTED;
+    }
+
+    public boolean machinesBreakDown() {
+        return scenario == Scenario.BREAKDOWN;
     }
 
     /** Converts simulated milliseconds to the real milliseconds a thread should sleep. */
@@ -105,6 +111,8 @@ public record SimulationConfig(
         private long kioskResetMs = 5_000;         // assumption: a failed kiosk reboots before taking customers
         private int ownerCallQueueLength = 30;     // from the brief (bonus)
         private long ownerTravelMs = 3_000;        // assumption: owner needs a moment to arrive
+        // breakdown scenario: each planned breakdown happens at a random time in this window
+        private DurationRange breakdownWindow = new DurationRange(15_000, 45_000);
         private double timeScale = 1.0;
 
         private Builder() {
@@ -121,7 +129,7 @@ public record SimulationConfig(
             return new SimulationConfig(scenario, customerCount, washerCount, dryerCount, kioskCount,
                     maxArrivalGapMs, washTime, dryTime, paymentTime, washerFailureChance, kioskFailureChance,
                     washerRetryDelayMs, paymentRetryDelayMs, washerResetMs, kioskResetMs,
-                    ownerCallQueueLength, ownerTravelMs, timeScale);
+                    ownerCallQueueLength, ownerTravelMs, breakdownWindow, timeScale);
         }
     }
 }

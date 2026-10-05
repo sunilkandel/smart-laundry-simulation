@@ -288,6 +288,27 @@ class LaundrySimulationTest {
         assertEquals(10, run.simulation().ownerCalledAtQueueLength());
     }
 
+    // Extra scenario: machines break down for good; the run still serves everyone
+    @Test
+    void breakdownDayTakesPlannedMachinesOutOfOrderAndStillServesEveryone() throws Exception {
+        Run run = runToEnd(SimulationConfig.builder().scenario(Scenario.BREAKDOWN).timeScale(FAST).build());
+        LaundrySimulation sim = run.simulation();
+        int planned = sim.plannedBreakdowns().size();
+        assertTrue(planned == 2 || planned == 3, "one kiosk and one or two washers: " + planned);
+
+        assertEquals(planned, run.count(e -> e.type() == EventType.BREAKDOWN));
+        long broken = 0;
+        for (MachineType type : MachineType.values()) {
+            broken += sim.machines(type).stream().filter(m -> m.status() == laundry.model.MachineStatus.BROKEN_DOWN)
+                    .count();
+        }
+        assertEquals(planned, broken);
+        assertEquals(50, run.stats().customersServed());
+        assertEquals(0, run.stats().unexpectedErrors());
+        assertTrue(sim.allResourcesIdle());
+        assertNoMachineSharedOrUsedWhileFailed(run.events());   // also checks nothing is used after breaking down
+    }
+
     @Test
     void normalScenarioDoesNotInvolveTheOwner() throws Exception {
         LaundrySimulation simulation = new LaundrySimulation(SimulationConfig.standard());
@@ -319,6 +340,7 @@ class LaundrySimulationTest {
     private static void assertNoMachineSharedOrUsedWhileFailed(List<SimulationEvent> events) {
         Map<String, String> occupant = new HashMap<>();
         Set<String> failed = new HashSet<>();
+        Set<String> brokenDown = new HashSet<>();
         for (SimulationEvent e : events) {
             String machine = e.resource();
             if (machine == null) {
@@ -329,6 +351,7 @@ class LaundrySimulationTest {
                     assertNull(occupant.get(machine), e.subject() + " acquired " + machine
                             + " while " + occupant.get(machine) + " still had it");
                     assertTrue(!failed.contains(machine), e.subject() + " acquired " + machine + " while it was failed");
+                    assertTrue(!brokenDown.contains(machine), e.subject() + " acquired " + machine + " after it broke down");
                     occupant.put(machine, e.subject());
                 }
                 case RELEASED -> assertEquals(e.subject(), occupant.remove(machine), "wrong customer released " + machine);
@@ -337,6 +360,11 @@ class LaundrySimulationTest {
                     failed.add(machine);
                 }
                 case MACHINE_RESET -> assertTrue(failed.remove(machine), machine + " reset without having failed");
+                case BREAKDOWN -> {
+                    assertNull(occupant.get(machine), machine + " broke down while " + occupant.get(machine) + " used it");
+                    failed.remove(machine);
+                    brokenDown.add(machine);
+                }
                 default -> { }
             }
         }

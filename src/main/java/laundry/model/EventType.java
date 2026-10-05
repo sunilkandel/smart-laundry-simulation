@@ -12,6 +12,8 @@ public enum EventType {
     RETRY,
     /** A failed machine finished resetting and is available again. */
     MACHINE_RESET,
+    /** A machine broke down for good (breakdown scenario). */
+    BREAKDOWN,
     SERVED,
     OWNER,
     SYSTEM,

@@ -6,7 +6,9 @@ public enum MachineStatus {
     /** Failed mid-cycle and is resetting; it cannot be allocated until the reset finishes. */
     FAILED("Failed"),
     /** Not usable for the day (congested scenario kiosks), or the owner's counter before it opens. */
-    OUT_OF_SERVICE("Out of service");
+    OUT_OF_SERVICE("Out of service"),
+    /** Broke down during the day (breakdown scenario) and stays out of order until the run ends. */
+    BROKEN_DOWN("Out of order");
 
     private final String label;
 

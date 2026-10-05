@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import laundry.concurrency.BreakdownTask;
 import laundry.concurrency.CustomerTask;
 import laundry.concurrency.MachinePool;
 import laundry.concurrency.OwnerTask;
@@ -54,6 +55,7 @@ public final class LaundrySimulation {
     private final MachinePool dryers;
     private final MachinePool payments;
     private final OwnerTask owner;   // null unless the congested scenario is running
+    private final BreakdownTask breakdowns;   // null unless the breakdown scenario is running
 
     // The UI thread reads these lists while the arrival thread appends to them.
     private final List<Customer> customers = new CopyOnWriteArrayList<>();
@@ -88,7 +90,14 @@ public final class LaundrySimulation {
         for (MachinePool pool : List.of(washers, dryers, payments)) {
             pool.setResetListener(name -> log.publish(SYSTEM, EventType.MACHINE_RESET, name,
                     name + " has reset and is available again"));
+            pool.setBreakdownListener((name, lastCustomer) -> log.publish("Maintenance", EventType.BREAKDOWN, name,
+                    name + " broke down" + (lastCustomer == null ? "" : " after " + lastCustomer + "'s cycle")
+                            + " and is out of order for the rest of the day"));
         }
+        breakdowns = config.machinesBreakDown()
+                ? new BreakdownTask(config, log, BreakdownTask.randomPlans(config, washers,
+                        names("Washer", config.washerCount()), payments, names("Kiosk", config.kioskCount())))
+                : null;
 
         if (config.kiosksOutOfService()) {
             for (String kiosk : names("Kiosk", config.kioskCount())) {
@@ -121,6 +130,11 @@ public final class LaundrySimulation {
         if (owner != null) {
             startThread("Owner-Thread", owner);
         }
+        if (breakdowns != null) {
+            log.publish(SYSTEM, EventType.SYSTEM, null, "Breakdown day: " + breakdowns.plans().size()
+                    + " machines will break down for good at random times");
+            startThread("Breakdown-Planner", breakdowns);
+        }
         startThread("Simulation-Monitor", this::awaitCompletion);
     }
 
@@ -149,6 +163,7 @@ public final class LaundrySimulation {
             return;
         }
         long lastCustomerDone = System.nanoTime();
+        stopThread("Breakdown-Planner");   // breakdowns planned after the last customer left no longer matter
         resetTimer.shutdown();
         // A machine that failed just before the end is still resetting; wait for the longest reset
         // (scaled to real time) so the run never ends with a machine left FAILED.
@@ -204,6 +219,20 @@ public final class LaundrySimulation {
                 "Simulation stopped: %d arrived, %d served, resources idle: %s",
                 stats.arrived(), stats.servedTotals().served(), allResourcesIdle() ? "yes" : "NO"));
         notifyFinished(Phase.STOPPED);
+    }
+
+    private void stopThread(String name) {
+        for (Thread thread : threads) {
+            if (thread.getName().equals(name)) {
+                thread.interrupt();
+                joinQuietly(thread);
+            }
+        }
+    }
+
+    /** Breakdowns planned for this run (empty unless the breakdown scenario is running). */
+    public List<BreakdownTask.Plan> plannedBreakdowns() {
+        return breakdowns == null ? List.of() : breakdowns.plans();
     }
 
     private Thread startThread(String name, Runnable body) {

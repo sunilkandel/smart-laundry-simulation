@@ -104,6 +104,87 @@ class MachinePoolTest {
     }
 
     @Test
+    void idleMachineBreakdownRemovesItsCapacity() throws Exception {
+        MachinePool pool = new MachinePool(MachineType.WASHER, List.of("W1", "W2"), resetTimer);
+        assertEquals(MachinePool.Breakdown.NOW, pool.breakDown("W1"));
+        Machine only = pool.acquire(new Customer(1), 0);
+        assertEquals("W2", only.name(), "a broken machine was allocated");
+        Thread second = new Thread(() -> {
+            try {
+                pool.acquire(new Customer(2), 0);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        second.start();
+        Thread.sleep(200);
+        assertTrue(second.isAlive(), "capacity should be one machine after the breakdown");
+        second.interrupt();
+        second.join(1_000);
+    }
+
+    @Test
+    void busyMachineBreaksDownOnlyAfterItsCustomerFinishes() throws Exception {
+        MachinePool pool = new MachinePool(MachineType.PAYMENT, List.of("K1", "K2"), resetTimer);
+        Customer customer = new Customer(1);
+        Machine machine = pool.acquire(customer, 0);
+        assertEquals(MachinePool.Breakdown.AFTER_CURRENT_CYCLE, pool.breakDown(machine.name()));
+        assertEquals(MachineStatus.BUSY, pool.snapshot().stream()
+                .filter(m -> m.name().equals(machine.name())).findFirst().orElseThrow().status());
+        pool.release(machine, customer);
+        assertEquals(MachineStatus.BROKEN_DOWN, pool.snapshot().stream()
+                .filter(m -> m.name().equals(machine.name())).findFirst().orElseThrow().status());
+        assertEquals(1, pool.snapshot().stream().filter(m -> m.name().equals(machine.name()))
+                .findFirst().orElseThrow().completedCycles(), "the customer's cycle still counts");
+        assertTrue(pool.isIdle());
+    }
+
+    @Test
+    void breakdownsDuringHeavyUseNeverDoubleAllocateOrLosePermits() throws Exception {
+        MachinePool pool = new MachinePool(MachineType.WASHER, List.of("W1", "W2", "W3", "W4"), resetTimer);
+        Map<String, AtomicInteger> occupancy = new ConcurrentHashMap<>();
+        AtomicInteger violations = new AtomicInteger();
+        ExecutorService workers = Executors.newFixedThreadPool(16);
+        try {
+            List<Future<?>> results = new java.util.ArrayList<>();
+            for (int t = 0; t < 16; t++) {
+                int threadNo = t;
+                results.add(workers.submit(() -> {
+                    Customer customer = new Customer(threadNo + 1);
+                    for (int i = 0; i < 300; i++) {
+                        Machine machine = pool.acquire(customer, 0);
+                        if (occupancy.computeIfAbsent(machine.name(), k -> new AtomicInteger()).incrementAndGet() != 1) {
+                            violations.incrementAndGet();
+                        }
+                        Thread.onSpinWait();
+                        occupancy.get(machine.name()).decrementAndGet();
+                        pool.release(machine, customer);
+                    }
+                    return null;
+                }));
+            }
+            Thread.sleep(5);
+            pool.breakDown("W1");
+            pool.breakDown("W2");
+            for (Future<?> result : results) {
+                result.get(60, TimeUnit.SECONDS);   // an IllegalStateException here would mean lost permits
+            }
+        } finally {
+            workers.shutdownNow();
+        }
+        assertEquals(0, violations.get());
+        assertEquals(2, pool.snapshot().stream().filter(m -> m.status() == MachineStatus.BROKEN_DOWN).count());
+        assertTrue(pool.isIdle());
+        // Exactly the two working machines remain usable: two acquires succeed without blocking.
+        Customer a = new Customer(90);
+        Customer b = new Customer(91);
+        Machine first = pool.acquire(a, 0);
+        Machine second = pool.acquire(b, 0);
+        assertTrue(!first.name().equals("W1") && !first.name().equals("W2"));
+        assertTrue(!second.name().equals("W1") && !second.name().equals("W2"));
+    }
+
+    @Test
     void releasingSomeoneElsesMachineFailsLoudly() throws Exception {
         MachinePool pool = new MachinePool(MachineType.DRYER, List.of("D1"), resetTimer);
         Machine machine = pool.acquire(new Customer(1), 0);

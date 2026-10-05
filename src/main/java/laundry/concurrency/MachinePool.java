@@ -1,6 +1,8 @@
 package laundry.concurrency;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.RejectedExecutionException;
@@ -9,6 +11,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
@@ -16,6 +19,7 @@ import laundry.model.Customer;
 import laundry.model.MachineSnapshot;
 import laundry.model.MachineStatus;
 import laundry.model.MachineType;
+import laundry.model.ServedCycle;
 
 /**
  * A group of identical machines (the washers, the dryers or the payment points).
@@ -33,7 +37,9 @@ import laundry.model.MachineType;
  * Customers sleep through their cycle with no lock held, so machines really run in parallel.
  *
  * <p>Invariant: permits never exceed the number of AVAILABLE machines. A permit is released only
- * after a machine has become AVAILABLE, so a customer holding a permit always finds one.
+ * after a machine has become AVAILABLE, so a customer holding a permit always finds one. The only
+ * exception is a breakdown of an idle machine while all permits are in flight; that is tracked as
+ * a permit debt and settled by the next customer who finds no machine.
  */
 public final class MachinePool {
 
@@ -48,6 +54,10 @@ public final class MachinePool {
         private int completedCycles;
         private int failures;
         private long busyNanos;   // finished cycles only; the running cycle is added in snapshot()
+        private long completedCycleNanos;
+        private final Deque<ServedCycle> recent = new ArrayDeque<>();   // newest first
+        private boolean breakdownPending;
+        private long brokenAtNanos;
 
         private Machine(String name) {
             this.name = name;
@@ -58,6 +68,9 @@ public final class MachinePool {
         }
     }
 
+    /** How many recent cycles each machine remembers for its detail panel. */
+    private static final int RECENT_CYCLES_KEPT = 6;
+
     private final MachineType type;
     private final List<Machine> machines;
     private final ReentrantLock lock = new ReentrantLock();
@@ -66,6 +79,12 @@ public final class MachinePool {
 
     private int busy;          // guarded by lock
     private int peakBusy;      // guarded by lock
+    /**
+     * Permits that still need to be withdrawn because an idle machine broke down while every permit
+     * was held by customers about to claim a machine (guarded by lock). The first customer who then
+     * finds no machine gives up their permit to pay this off and queues again.
+     */
+    private int permitDebt;
 
     // Queue length is only for statistics and display, so an atomic counter is enough here.
     private final AtomicInteger waiting = new AtomicInteger();
@@ -73,6 +92,7 @@ public final class MachinePool {
 
     private volatile IntConsumer queueObserver = length -> { };
     private volatile Consumer<String> resetListener = name -> { };
+    private volatile BiConsumer<String, String> breakdownListener = (name, lastCustomer) -> { };
 
     public MachinePool(MachineType type, List<String> names, ScheduledExecutorService resetTimer) {
         if (names.isEmpty()) {
@@ -102,6 +122,11 @@ public final class MachinePool {
         resetListener = Objects.requireNonNull(listener);
     }
 
+    /** Called when a machine goes out of order for good, with the customer who used it last (may be null). */
+    public void setBreakdownListener(BiConsumer<String, String> listener) {
+        breakdownListener = Objects.requireNonNull(listener);
+    }
+
     /**
      * Blocks until a machine is free, then allocates it to {@code customer}.
      *
@@ -112,29 +137,35 @@ public final class MachinePool {
         peakWaiting.accumulateAndGet(queued, Math::max);
         queueObserver.accept(queued);
         try {
-            // Blocking here holds no lock, so other customers can still release machines.
-            freeMachines.acquire();
+            while (true) {
+                // Blocking here holds no lock, so other customers can still release machines.
+                freeMachines.acquire();
+                lock.lock();
+                try {
+                    Machine machine = firstAvailable();
+                    if (machine != null) {
+                        machine.status = MachineStatus.BUSY;
+                        machine.occupant = customer;
+                        machine.timerStartNanos = System.nanoTime();
+                        machine.timerLengthNanos = cycleNanos;
+                        busy++;
+                        peakBusy = Math.max(peakBusy, busy);
+                        return machine;
+                    }
+                    if (permitDebt > 0) {
+                        // This permit belonged to a machine that broke down: give it up and queue again.
+                        permitDebt--;
+                        continue;
+                    }
+                    // Unreachable while the invariant holds; return the permit and fail loudly rather than lose it.
+                    freeMachines.release();
+                    throw new IllegalStateException(type.label() + " permit granted but no machine is available");
+                } finally {
+                    lock.unlock();
+                }
+            }
         } finally {
             waiting.decrementAndGet();
-        }
-
-        lock.lock();
-        try {
-            Machine machine = firstAvailable();
-            if (machine == null) {
-                // Unreachable while the invariant holds; return the permit and fail loudly rather than lose it.
-                freeMachines.release();
-                throw new IllegalStateException(type.label() + " permit granted but no machine is available");
-            }
-            machine.status = MachineStatus.BUSY;
-            machine.occupant = customer;
-            machine.timerStartNanos = System.nanoTime();
-            machine.timerLengthNanos = cycleNanos;
-            busy++;
-            peakBusy = Math.max(peakBusy, busy);
-            return machine;
-        } finally {
-            lock.unlock();
         }
     }
 
@@ -150,19 +181,32 @@ public final class MachinePool {
      *                       still counts as busy time, but not as a completed cycle
      */
     public void release(Machine machine, Customer customer, boolean cycleCompleted) {
+        boolean brokeDown;
         lock.lock();
         try {
             requireOccupant(machine, customer);
-            machine.busyNanos += System.nanoTime() - machine.timerStartNanos;
+            long cycleNanos = System.nanoTime() - machine.timerStartNanos;
+            machine.busyNanos += cycleNanos;
             if (cycleCompleted) {
                 machine.completedCycles++;
+                machine.completedCycleNanos += cycleNanos;
+                remember(machine, new ServedCycle(customer.id(), cycleNanos / 1_000_000, false));
             }
-            machine.status = MachineStatus.AVAILABLE;
             machine.occupant = null;
             machine.lastCustomerId = customer.id();
             busy--;
+            brokeDown = machine.breakdownPending;
+            if (brokeDown) {
+                markBroken(machine);   // its permit is simply not returned: capacity drops by one
+            } else {
+                machine.status = MachineStatus.AVAILABLE;
+            }
         } finally {
             lock.unlock();
+        }
+        if (brokeDown) {
+            breakdownListener.accept(machine.name(), customer.id());
+            return;
         }
         // Released only after the machine is marked AVAILABLE (keeps the invariant above).
         freeMachines.release();
@@ -177,8 +221,10 @@ public final class MachinePool {
         lock.lock();
         try {
             requireOccupant(machine, customer);
-            machine.busyNanos += System.nanoTime() - machine.timerStartNanos;
+            long cycleNanos = System.nanoTime() - machine.timerStartNanos;
+            machine.busyNanos += cycleNanos;
             machine.failures++;
+            remember(machine, new ServedCycle(customer.id(), cycleNanos / 1_000_000, true));
             machine.status = MachineStatus.FAILED;
             machine.occupant = null;
             machine.lastCustomerId = customer.id();
@@ -204,19 +250,87 @@ public final class MachinePool {
     }
 
     private void finishReset(Machine machine) {
+        boolean brokeDown;
         lock.lock();
         try {
             if (machine.status != MachineStatus.FAILED) {
                 return;   // already reset (the timer and a stop request can race)
             }
-            machine.status = MachineStatus.AVAILABLE;
             machine.timerLengthNanos = 0;
+            brokeDown = machine.breakdownPending;
+            if (brokeDown) {
+                markBroken(machine);
+            } else {
+                machine.status = MachineStatus.AVAILABLE;
+            }
         } finally {
             lock.unlock();
+        }
+        if (brokeDown) {
+            breakdownListener.accept(machine.name(), null);
+            return;
         }
         // Logged before the permit is released, so the log can never show the machine taken before it was reset.
         resetListener.accept(machine.name());
         freeMachines.release();
+    }
+
+    /** What happened when a breakdown was requested. */
+    public enum Breakdown {
+        /** The machine was idle and is out of order now. */
+        NOW,
+        /** The machine is in use (or resetting); it goes out of order as soon as that finishes. */
+        AFTER_CURRENT_CYCLE,
+        /** It was already out of order or out of service; nothing changed. */
+        NOT_NEEDED
+    }
+
+    /**
+     * Breakdown scenario: puts a machine out of order for the rest of the run. A machine in use is
+     * never taken from its customer; it breaks down when the current cycle (or reset) ends.
+     */
+    public Breakdown breakDown(String name) {
+        Machine machine;
+        lock.lock();
+        try {
+            machine = byName(name);
+            switch (machine.status) {
+                case BUSY, FAILED -> {
+                    machine.breakdownPending = true;
+                    return Breakdown.AFTER_CURRENT_CYCLE;
+                }
+                case AVAILABLE -> {
+                    markBroken(machine);
+                    // Withdraw the machine's permit. If every permit is held by a customer about to
+                    // claim a machine, one of them will find none and pay this debt instead.
+                    if (!freeMachines.tryAcquire()) {
+                        permitDebt++;
+                    }
+                }
+                default -> {
+                    return Breakdown.NOT_NEEDED;
+                }
+            }
+        } finally {
+            lock.unlock();
+        }
+        breakdownListener.accept(machine.name(), machine.lastCustomerId);
+        return Breakdown.NOW;
+    }
+
+    // caller holds the lock
+    private void markBroken(Machine machine) {
+        machine.status = MachineStatus.BROKEN_DOWN;
+        machine.breakdownPending = false;
+        machine.brokenAtNanos = System.nanoTime();
+    }
+
+    // caller holds the lock
+    private static void remember(Machine machine, ServedCycle cycle) {
+        machine.recent.addFirst(cycle);
+        if (machine.recent.size() > RECENT_CYCLES_KEPT) {
+            machine.recent.removeLast();
+        }
     }
 
     /** Takes a machine out of service. Only valid before the simulation starts. */
@@ -270,7 +384,9 @@ public final class MachinePool {
                 };
                 long busyNanos = m.busyNanos + (m.status == MachineStatus.BUSY ? elapsed : 0);
                 result.add(new MachineSnapshot(m.name, type, m.status, customerId, progress, remainingMs,
-                        m.completedCycles, m.failures, busyNanos / 1_000_000, m.lastCustomerId));
+                        m.completedCycles, m.failures, busyNanos / 1_000_000, m.lastCustomerId,
+                        m.completedCycleNanos / 1_000_000, List.copyOf(m.recent), m.breakdownPending,
+                        m.brokenAtNanos));
             }
             return result;
         } finally {
@@ -308,8 +424,8 @@ public final class MachinePool {
     public boolean isIdle() {
         lock.lock();
         try {
-            return busy == 0 && machines.stream().allMatch(
-                    m -> m.status == MachineStatus.AVAILABLE || m.status == MachineStatus.OUT_OF_SERVICE);
+            return busy == 0 && machines.stream().allMatch(m -> m.status == MachineStatus.AVAILABLE
+                    || m.status == MachineStatus.OUT_OF_SERVICE || m.status == MachineStatus.BROKEN_DOWN);
         } finally {
             lock.unlock();
         }
