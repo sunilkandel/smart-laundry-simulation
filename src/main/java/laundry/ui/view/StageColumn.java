@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.function.Function;
 
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Label;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -17,8 +18,9 @@ import laundry.util.TimeFormat;
 
 /**
  * One step of the journey (washing, drying or payment): the step's own queue of waiting customers
- * on top, then its machines. The three columns share the width equally, and the machines in each
- * column stretch to fill its full height, so the dryer and kiosk columns leave no empty space.
+ * on top, then its machines. The three columns share the width equally. Machines either stretch to
+ * fill the column (washers, dryers) or keep their natural height with a panel filling the rest
+ * (payment, where the exit list shows who has left).
  */
 public final class StageColumn extends VBox {
 
@@ -32,6 +34,7 @@ public final class StageColumn extends VBox {
     private final Label note = new Label();
     private final List<MachineCard> cardViews = new ArrayList<>();
     private final List<String> shownNames = new ArrayList<>();
+    private boolean stretchMachines = true;
 
     public StageColumn(int step, String title, String stageClass) {
         getStyleClass().addAll("stage-column", stageClass);
@@ -89,6 +92,14 @@ public final class StageColumn extends VBox {
         showQueue(waitingIds);
     }
 
+    /** Instead of stretching the machines, keep them compact and let {@code filler} take the remaining height. */
+    public void useFiller(Node filler) {
+        stretchMachines = false;
+        VBox.setVgrow(cards, Priority.NEVER);
+        VBox.setVgrow(filler, Priority.ALWAYS);
+        getChildren().add(filler);
+    }
+
     /** Optional banner under the machines (the owner's status in the congested scenario). */
     public void setNote(String text, boolean attention) {
         boolean show = text != null && !text.isEmpty();
@@ -140,7 +151,9 @@ public final class StageColumn extends VBox {
         shownNames.addAll(names);
         for (String name : names) {
             MachineCard card = new MachineCard(name);
-            VBox.setVgrow(card, Priority.ALWAYS);
+            if (stretchMachines) {
+                VBox.setVgrow(card, Priority.ALWAYS);
+            }
             cardViews.add(card);
             cards.getChildren().add(card);
         }

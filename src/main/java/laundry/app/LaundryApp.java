@@ -33,6 +33,12 @@ public final class LaundryApp extends Application {
         controller = new SimulationController();
         Scene scene = new Scene(controller.buildView(), 1440, 940);
         scene.getStylesheets().add(LaundryApp.class.getResource("/styles/app.css").toExternalForm());
+        controller.installShortcuts(scene);
+        stage.setOnCloseRequest(event -> {
+            if (!controller.confirmClose()) {
+                event.consume();   // the user chose to keep the run going
+            }
+        });
 
         stage.setTitle("Smart Laundry Facility Simulation");
         stage.setMinWidth(1280);

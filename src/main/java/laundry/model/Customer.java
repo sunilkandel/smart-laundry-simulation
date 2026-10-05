@@ -73,6 +73,7 @@ public final class Customer {
         long now = System.nanoTime();
         long end = current.state().isTerminal() ? finishedNanos : now;
         return new CustomerSnapshot(number, id, threadName(), current.state(), current.resource(),
-                (end - current.sinceNanos()) / 1_000_000, (end - arrivalNanos) / 1_000_000);
+                (end - current.sinceNanos()) / 1_000_000, (end - arrivalNanos) / 1_000_000,
+                current.state().isTerminal() ? finishedNanos : 0);
     }
 }

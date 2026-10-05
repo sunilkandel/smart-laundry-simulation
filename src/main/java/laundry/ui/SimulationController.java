@@ -16,6 +16,15 @@ import javafx.application.Platform;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -48,6 +57,7 @@ import laundry.ui.view.CustomerBoard;
 import laundry.ui.view.CustomerStage;
 import laundry.ui.view.CustomerTable;
 import laundry.ui.view.EventLogPanel;
+import laundry.ui.view.ExitPanel;
 import laundry.ui.view.FlowStrip;
 import laundry.ui.view.JourneyPanel;
 import laundry.ui.view.StageColumn;
@@ -86,6 +96,8 @@ public final class SimulationController {
     private final Label status = new Label();
     private final Label clock = new Label("00:00.0");
     private final Label message = new Label();
+    private final ProgressBar runProgress = new ProgressBar(0);
+    private final Label runProgressLabel = new Label("0 of 50 served");
     private final Button startNormal = new Button("Start simulation");
     private final Button startCongested = new Button("Run congested scenario");
     private final Button stop = new Button("Stop");
@@ -95,7 +107,8 @@ public final class SimulationController {
     private final FlowStrip flowStrip = new FlowStrip();
     private final StageColumn washers = new StageColumn(1, "Washing", CustomerStage.WASHING.styleClass());
     private final StageColumn dryers = new StageColumn(2, "Drying", CustomerStage.DRYING.styleClass());
-    private final StageColumn payment = new StageColumn(3, "Payment", CustomerStage.PAYING.styleClass());
+    private final StageColumn payment = new StageColumn(3, "Payment & exit", CustomerStage.PAYING.styleClass());
+    private final ExitPanel exitPanel = new ExitPanel();
     private final CustomerBoard board = new CustomerBoard();
     private final JourneyPanel journey = new JourneyPanel();
     private final StatisticsPanel statistics = new StatisticsPanel();
@@ -113,6 +126,15 @@ public final class SimulationController {
         reset.setOnAction(e -> reset());
         export.setOnAction(e -> exportReport());
         board.setOnSelect(this::onCustomerSelected);
+        payment.useFiller(exitPanel);
+        // Recognition rather than recall: every control explains itself and shows its shortcut.
+        startNormal.setTooltip(tip("Start a normal day with 50 customers (F5)"));
+        startCongested.setTooltip(tip("Bonus scenario: both kiosks are broken; the owner is called at 30 waiting (F6)"));
+        stop.setTooltip(tip("Stop the run; asks for confirmation first (Esc)"));
+        reset.setTooltip(tip("Clear the screen after a finished run (Ctrl+R)"));
+        export.setTooltip(tip("Save a text report of the finished run to the reports folder (Ctrl+E)"));
+        runProgress.getStyleClass().add("run-progress");
+        runProgressLabel.getStyleClass().add("header-meta");
         message.getStyleClass().add("header-message");
         showStatus("Idle", "idle");
         updateControls();
@@ -172,7 +194,9 @@ public final class SimulationController {
         clock.getStyleClass().add("clock");
         Label clockCaption = new Label("Elapsed");
         clockCaption.getStyleClass().add("header-meta");
-        HBox runInfo = new HBox(10, scenario, status, clockCaption, clock, message);
+        VBox progressBox = new VBox(2, runProgressLabel, runProgress);
+        progressBox.setAlignment(Pos.CENTER_LEFT);
+        HBox runInfo = new HBox(10, scenario, status, clockCaption, clock, progressBox, message);
         runInfo.setAlignment(Pos.CENTER_LEFT);
 
         Region spacer = new Region();
@@ -180,8 +204,8 @@ public final class SimulationController {
         HBox buttons = new HBox(8, startNormal, startCongested, stop, reset, export);
         buttons.setAlignment(Pos.CENTER_RIGHT);
         // Status, clock and buttons keep their full size; only the scenario name may shorten.
-        for (Region fixed : List.of(status, clock, clockCaption, buttons, startNormal, startCongested, stop, reset,
-                export)) {
+        for (Region fixed : List.of(status, clock, clockCaption, progressBox, buttons, startNormal, startCongested,
+                stop, reset, export)) {
             fixed.setMinWidth(Region.USE_PREF_SIZE);
         }
 
@@ -189,6 +213,52 @@ public final class SimulationController {
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("app-header");
         return header;
+    }
+
+    /** Keyboard shortcuts for the main actions; each fires the button, so disabled buttons do nothing. */
+    public void installShortcuts(Scene scene) {
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F5), startNormal::fire);
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F6), startCongested::fire);
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.ESCAPE), stop::fire);
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN), reset::fire);
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.E, KeyCombination.SHORTCUT_DOWN), export::fire);
+        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.L, KeyCombination.SHORTCUT_DOWN), eventLog::clear);
+    }
+
+    /**
+     * Error prevention: closing the window during a run asks first.
+     *
+     * @return true if the window may close
+     */
+    public boolean confirmClose() {
+        return !isRunning() || confirm("Close the simulation?",
+                "A run is in progress. Closing stops every customer thread and the run cannot be resumed.",
+                "Close", "Keep running");
+    }
+
+    private boolean isRunning() {
+        return simulation != null && simulation.phase() == LaundrySimulation.Phase.RUNNING;
+    }
+
+    private boolean confirm(String header, String text, String yes, String no) {
+        ButtonType confirmButton = new ButtonType(yes, ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelButton = new ButtonType(no, ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, text, confirmButton, cancelButton);
+        alert.setTitle("Smart Laundry Facility");
+        alert.setHeaderText(header);
+        if (root != null && root.getScene() != null) {
+            alert.initOwner(root.getScene().getWindow());
+        }
+        // The safe choice is the default, so pressing Enter by accident keeps the run going.
+        ((Button) alert.getDialogPane().lookupButton(confirmButton)).setDefaultButton(false);
+        ((Button) alert.getDialogPane().lookupButton(cancelButton)).setDefaultButton(true);
+        return alert.showAndWait().orElse(cancelButton) == confirmButton;
+    }
+
+    private static Tooltip tip(String text) {
+        Tooltip tooltip = new Tooltip(text);
+        tooltip.setShowDelay(Duration.millis(300));
+        return tooltip;
     }
 
     private static Label arrow() {
@@ -223,6 +293,11 @@ public final class SimulationController {
         if (current == null || current.phase() != LaundrySimulation.Phase.RUNNING || stopRequested) {
             return;
         }
+        if (!confirm("Stop the simulation?", "Customers still in the laundry will be stopped and the run "
+                + "cannot be resumed. You can start a new run afterwards.", "Stop run", "Keep running")
+                || current != simulation || current.phase() != LaundrySimulation.Phase.RUNNING) {
+            return;   // cancelled, or the run finished while the dialog was open
+        }
         stopRequested = true;
         showStatus("Stopping…", "stopping");
         updateControls();
@@ -255,6 +330,8 @@ public final class SimulationController {
         clearViews();
         scenario.setText("No simulation running");
         clock.setText("00:00.0");
+        runProgress.setProgress(0);
+        runProgressLabel.setText("0 of " + SimulationConfig.standard().customerCount() + " served");
         showIdleFloor();
         showStatus("Idle", "idle");
         updateControls();
@@ -328,6 +405,9 @@ public final class SimulationController {
         statistics.update(stats, sim, inside);
         customerTable.update(customers);
         clock.setText(TimeFormat.shortClock(sim.elapsedMillis()));
+        int total = sim.config().customerCount();
+        runProgress.setProgress((double) stats.customersServed() / total);
+        runProgressLabel.setText(stats.customersServed() + " of " + total + " served");
     }
 
     private void renderFloor(LaundrySimulation sim, List<CustomerSnapshot> customers, StatisticsSnapshot stats) {
@@ -343,6 +423,7 @@ public final class SimulationController {
         payment.update(paymentStates, waiting(customers, CustomerState.WAITING_FOR_PAYMENT),
                 m -> offlinePaymentNote(m, owner), stats.averagePaymentWaitMs(), elapsed);
         payment.setNote(ownerNote(sim, owner), owner == OwnerStatus.NOT_CALLED || owner == OwnerStatus.ON_THE_WAY);
+        exitPanel.update(customers, sim::simulationMillisAt);
         flowStrip.update(customers, sim.config().customerCount(), inService(washerStates), inService(dryerStates),
                 inService(paymentStates));
     }
@@ -414,6 +495,7 @@ public final class SimulationController {
         washers.clear();
         dryers.clear();
         payment.clear();
+        exitPanel.clear();
         board.clear();
         journey.clear();
         if (board.selected() != 0) {

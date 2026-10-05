@@ -9,13 +9,17 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
+import javafx.util.Duration;
+
 import laundry.model.CustomerSnapshot;
+import laundry.util.TimeFormat;
 
 /**
  * All customers in one compact grid (C01..C50), each tile coloured by where that customer is right
@@ -34,7 +38,7 @@ public final class CustomerBoard extends VBox {
     private int selected;
 
     /** A tile keeps its labels so a refresh only changes text and style, never rebuilds nodes. */
-    private record Tile(VBox box, Label where) {
+    private record Tile(VBox box, Label where, Tooltip tooltip) {
     }
 
     public CustomerBoard() {
@@ -77,8 +81,11 @@ public final class CustomerBoard extends VBox {
             box.setCursor(Cursor.HAND);
             int customerNumber = number;
             box.setOnMouseClicked(e -> select(customerNumber));
+            Tooltip tooltip = new Tooltip();
+            tooltip.setShowDelay(Duration.millis(250));
+            Tooltip.install(box, tooltip);
             grid.add(box, (number - 1) % COLUMNS, (number - 1) / COLUMNS);
-            tiles.add(new Tile(box, where));
+            tiles.add(new Tile(box, where, tooltip));
         }
         clear();
     }
@@ -103,19 +110,23 @@ public final class CustomerBoard extends VBox {
                 continue;
             }
             arrived[index] = true;
-            show(tiles.get(index), CustomerStage.of(customer), CustomerStage.whereabouts(customer));
+            Tile tile = tiles.get(index);
+            show(tile, CustomerStage.of(customer), CustomerStage.whereabouts(customer));
+            setTip(tile, describe(customer));
         }
         for (int i = 0; i < tiles.size(); i++) {
             if (!arrived[i]) {
                 show(tiles.get(i), CustomerStage.NOT_ARRIVED, "—");
+                setTip(tiles.get(i), String.format("Customer-%02d has not arrived yet", i + 1));
             }
         }
         summary.setText(customers.size() + " of " + tiles.size() + " arrived");
     }
 
     public void clear() {
-        for (Tile tile : tiles) {
-            show(tile, CustomerStage.NOT_ARRIVED, "—");
+        for (int i = 0; i < tiles.size(); i++) {
+            show(tiles.get(i), CustomerStage.NOT_ARRIVED, "—");
+            setTip(tiles.get(i), String.format("Customer-%02d has not arrived yet", i + 1));
         }
         summary.setText("0 of " + tiles.size() + " arrived");
     }
@@ -126,6 +137,20 @@ public final class CustomerBoard extends VBox {
         if (classes.size() != 2 || !classes.get(1).equals(stage.styleClass())) {
             classes.setAll("customer-tile", stage.styleClass());
         }
+    }
+
+    private static void setTip(Tile tile, String text) {
+        if (!text.equals(tile.tooltip().getText())) {
+            tile.tooltip().setText(text);
+        }
+    }
+
+    private static String describe(CustomerSnapshot c) {
+        String where = c.resource() == null || c.state().isTerminal()
+                ? c.state().label() : c.state().label() + " · " + c.resource();
+        return c.id() + "  (" + c.threadName() + ")\n" + where
+                + (c.state().isTerminal() ? "" : " for " + TimeFormat.seconds(c.timeInStateMs()))
+                + "\nTotal time " + TimeFormat.seconds(c.totalTimeMs()) + "\nClick to follow this customer";
     }
 
     private static FlowPane legend() {

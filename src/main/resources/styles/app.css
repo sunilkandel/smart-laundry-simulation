@@ -1,6 +1,7 @@
 /*
  * App layer on top of AtlantaFX Primer Light.
  *
+ * Base: neutral near-white background and white panels; colour tints only on the three stages.
  * COLOUR RULE: one colour = one meaning, used the same way everywhere.
  *   washing ........ blue        drying ......... apricot      paying ........ lilac
  *   waiting ........ amber       failure ........ pure red     off ........... white + dark grey
@@ -16,29 +17,31 @@
     -fx-font-family: "Inter";
     -fx-font-size: 13px;
 
-    -cream-bg: #F6F1E7;
-    -cream-panel: #FFFCF6;
-    -cream-line: #E4DBC8;
-    -ink: #2B2924;
-    -ink-muted: #696356;
+    /* Neutral base: near-white background, white panels. Colour tints live only on the stages. */
+    -app-bg: #F3F4F6;
+    -panel: #FFFFFF;
+    -line: #DDE0E4;
+    -ink: #1F2328;
+    -ink-muted: #59616B;
+    -arrow: #A3AAB3;
 
-    -wash: #2B63A8;   -wash-bg: #E7EFFA;   -wash-line: #B5CDEB;
-    -dry: #AE4C13;    -dry-bg: #FBE9DA;    -dry-line: #EBC09E;
-    -pay: #6941A8;    -pay-bg: #EFE8FA;    -pay-line: #CDBDEB;
+    -wash: #2B63A8;   -wash-bg: #EEF4FC;   -wash-line: #BCD3EE;
+    -dry: #AE4C13;    -dry-bg: #FDF2EA;    -dry-line: #EFCCAE;
+    -pay: #6941A8;    -pay-bg: #F5F1FC;    -pay-line: #D5C7EE;
     -wait: #865A00;   -wait-bg: #FFF0BF;   -wait-line: #E3C566;
     -fail: #E00000;   -fail-text: #C40000; -fail-bg: #FFE9E9;  -fail-line: #FF9E9E;
     -off: #3D3D3D;    -off-bg: #FFFFFF;    -off-line: #8C8C8C;
     -free: #1D7A33;   -free-bg: #E1F3E5;   -free-line: #9FD3AC;
-    -left: #7A5939;   -left-bg: #EFE3D1;   -left-line: #CBB394;
+    -left: #7A5939;   -left-bg: #F3EBDF;   -left-line: #D3C0A3;
     -live: #00756A;   -live-bg: #DDF1EE;   -live-line: #8CC9C1;
-    -absent: #9C8D70; -absent-line: #D2C4A6;
+    -absent: #858E99; -absent-line: #C3C8CF;
 
     /* AtlantaFX's accent (selected toggles, tabs, focus) becomes a neutral warm ink, so blue only
        ever means "washing". */
-    -color-accent-fg: #4A4236;
-    -color-accent-emphasis: #4A4236;
-    -color-accent-muted: #B9AE97;
-    -color-accent-subtle: #EFE7D6;
+    -color-accent-fg: #343A42;
+    -color-accent-emphasis: #343A42;
+    -color-accent-muted: #A3AAB3;
+    -color-accent-subtle: #ECEEF1;
 
     /* Defaults, overridden by the stage-* classes below. */
     -stage: -off;
@@ -58,14 +61,14 @@
 .stage-absent  { -stage: -absent; -stage-text: -absent; -stage-bg: transparent; -stage-line: -absent-line; }
 
 .app-root {
-    -fx-background-color: -cream-bg;
+    -fx-background-color: -app-bg;
 }
 
 /* ---------- header ---------- */
 
 .app-header {
-    -fx-background-color: -cream-panel;
-    -fx-border-color: transparent transparent -cream-line transparent;
+    -fx-background-color: -panel;
+    -fx-border-color: transparent transparent -line transparent;
     -fx-padding: 10 18 10 18;
 }
 
@@ -136,8 +139,8 @@
 /* ---------- flow strip ---------- */
 
 .flow-strip {
-    -fx-background-color: -cream-panel;
-    -fx-border-color: transparent transparent -cream-line transparent;
+    -fx-background-color: -panel;
+    -fx-border-color: transparent transparent -line transparent;
     -fx-padding: 8 18 8 18;
     -fx-spacing: 6px;
 }
@@ -169,7 +172,7 @@
 .flow-arrow,
 .stage-arrow {
     -fx-font-size: 22px;
-    -fx-text-fill: #B9AE97;
+    -fx-text-fill: -arrow;
 }
 
 .stage-arrow {
@@ -180,7 +183,7 @@
 
 .work-scroll,
 .work-scroll > .viewport {
-    -fx-background-color: -cream-bg;
+    -fx-background-color: -app-bg;
     -fx-background-insets: 0;
     -fx-padding: 0;
 }
@@ -232,7 +235,7 @@
 }
 
 .queue-box {
-    -fx-background-color: rgba(255, 255, 255, 0.7);
+    -fx-background-color: rgba(255, 255, 255, 0.75);
     -fx-background-radius: 6px;
     -fx-border-color: -stage-line;
     -fx-border-style: segments(4, 3);
@@ -272,7 +275,7 @@
 .machine-card {
     -fx-spacing: 2px;
     -fx-padding: 5 10 5 10;
-    -fx-background-color: -cream-panel;
+    -fx-background-color: -panel;
     -fx-background-radius: 5px;
     -fx-border-color: -stage-line;
     -fx-border-width: 1 1 1 4;
@@ -354,9 +357,9 @@
 .customer-board,
 .journey-panel,
 .stats-panel {
-    -fx-background-color: -cream-panel;
+    -fx-background-color: -panel;
     -fx-background-radius: 8px;
-    -fx-border-color: -cream-line;
+    -fx-border-color: -line;
     -fx-border-radius: 8px;
     -fx-padding: 9 12 10 12;
     -fx-spacing: 7px;
@@ -438,7 +441,7 @@
     -fx-text-fill: -ink;
 }
 .tile-where {
-    -fx-font-size: 9px;
+    -fx-font-size: 10px;
     -fx-text-fill: -stage-text;
 }
 .customer-tile.stage-absent .tile-id {
@@ -475,7 +478,7 @@
 }
 
 .journey-arrow {
-    -fx-text-fill: #B9AE97;
+    -fx-text-fill: -arrow;
     -fx-font-size: 13px;
 }
 
@@ -489,7 +492,7 @@
 .stats-required {
     -fx-spacing: 12px;
     -fx-padding: 0 0 7 0;
-    -fx-border-color: transparent transparent -cream-line transparent;
+    -fx-border-color: transparent transparent -line transparent;
 }
 
 .stat-caption {
@@ -517,28 +520,28 @@
 /* ---------- bottom tabs: event log and customer table ---------- */
 
 .bottom-tabs {
-    -fx-background-color: -cream-panel;
+    -fx-background-color: -panel;
 }
 
 .log-panel {
-    -fx-background-color: -cream-panel;
+    -fx-background-color: -panel;
 }
 
 .log-header {
     -fx-padding: 6 16 6 16;
-    -fx-border-color: transparent transparent -cream-line transparent;
+    -fx-border-color: transparent transparent -line transparent;
 }
 
 .event-log {
     -fx-border-width: 0;
     -fx-background-insets: 0;
-    -fx-background-color: -cream-panel;
+    -fx-background-color: -panel;
 }
 .event-log .list-cell {
     -fx-font-family: "JetBrains Mono";
     -fx-font-size: 12px;
     -fx-padding: 1 16 1 16;
-    -fx-background-color: -cream-panel;
+    -fx-background-color: -panel;
     -fx-text-fill: -ink;
 }
 .event-log .list-cell:failure { -fx-text-fill: -fail-text; }
@@ -556,3 +559,60 @@
 .state-cell:done     { -fx-text-fill: -left; }
 .state-cell:inactive { -fx-text-fill: -off; }
 .table-row-cell:selected .state-cell { -fx-text-fill: -color-fg-emphasis; }
+
+/* ---------- exit list (payment column) ---------- */
+
+.exit-panel {
+    -fx-background-color: -panel;
+    -fx-background-radius: 6px;
+    -fx-border-color: -left-line;
+    -fx-border-radius: 6px;
+    -fx-padding: 7 8 6 8;
+    -fx-spacing: 4px;
+}
+
+.exit-title {
+    -fx-font-family: "Plus Jakarta Sans SemiBold";
+    -fx-font-size: 13px;
+    -fx-text-fill: -left;
+}
+
+.exit-meta {
+    -fx-font-size: 11px;
+    -fx-text-fill: -ink-muted;
+}
+
+.exit-list {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+.exit-list .list-cell {
+    -fx-font-family: "JetBrains Mono";
+    -fx-font-size: 11px;
+    -fx-text-fill: -left;
+    -fx-background-color: transparent;
+    -fx-padding: 2 2 2 2;
+}
+.exit-list .list-cell:odd {
+    -fx-background-color: -left-bg;
+}
+
+/* ---------- run progress (header) ---------- */
+
+.run-progress {
+    -fx-pref-width: 150px;
+    -fx-pref-height: 6px;
+    -fx-min-height: 6px;
+    -fx-max-height: 6px;
+}
+.run-progress > .track {
+    -fx-background-color: -line;
+    -fx-background-radius: 3px;
+}
+.run-progress > .bar {
+    -fx-background-color: -live;
+    -fx-background-radius: 3px;
+    -fx-background-insets: 0;
+}

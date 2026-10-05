@@ -6,6 +6,7 @@ import java.util.Map;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -57,12 +58,17 @@ public final class FlowStrip extends HBox {
             first = false;
             Label count = new Label("0");
             counts.put(step, count);
-            getChildren().add(pill(count, step.caption, step.styleClass));
+            VBox pill = pill(count, step.caption, step.styleClass);
+            Tooltip.install(pill, new Tooltip("Customers who are \"" + step.caption.toLowerCase()
+                    + "\" right now"));
+            getChildren().add(pill);
         }
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         stoppedPill = pill(stopped, "Stopped early", "stage-off");
-        getChildren().addAll(spacer, pill(retrying, "Retrying after failure", "stage-failure"), stoppedPill);
+        VBox retryPill = pill(retrying, "Retrying after failure", "stage-failure");
+        Tooltip.install(retryPill, new Tooltip("Customers whose washer or kiosk just failed and who are waiting to retry"));
+        getChildren().addAll(spacer, retryPill, stoppedPill);
         clear(50);
     }
 

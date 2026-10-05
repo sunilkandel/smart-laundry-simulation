@@ -4,10 +4,13 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+
+import javafx.util.Duration;
 
 import laundry.model.MachineSnapshot;
 import laundry.model.MachineStatus;
@@ -29,6 +32,7 @@ public final class MachineCard extends VBox {
     private final Label timer = new Label();
     private final ProgressBar progress = new ProgressBar(0);
     private final Label usage = new Label();
+    private final Tooltip tooltip = new Tooltip();
 
     public MachineCard(String machineName) {
         getStyleClass().add("machine-card");
@@ -44,6 +48,8 @@ public final class MachineCard extends VBox {
 
         // Cards stretch to share the column's height; content stays vertically centred.
         setAlignment(Pos.CENTER_LEFT);
+        tooltip.setShowDelay(Duration.millis(300));
+        Tooltip.install(this, tooltip);
         setMaxHeight(Double.MAX_VALUE);
         getChildren().addAll(row(name, badge), row(occupant, timer), progress, usage);
     }
@@ -86,6 +92,14 @@ public final class MachineCard extends VBox {
         long busyPercent = elapsedMs <= 0 ? 0 : Math.min(100, Math.round(100.0 * machine.busyMs() / elapsedMs));
         usage.setText(machine.completedCycles() + " done · " + machine.failures()
                 + (machine.failures() == 1 ? " failure" : " failures") + " · busy " + busyPercent + "%");
+        String tip = machine.name() + " · " + status.label()
+                + (status == MachineStatus.BUSY ? " · " + machine.customerId() : "")
+                + "\n" + machine.completedCycles() + " cycles completed, " + machine.failures() + " failed"
+                + "\nIn use " + TimeFormat.seconds(machine.busyMs()) + " (" + busyPercent + "% of the run)"
+                + (machine.lastCustomerId() == null ? "" : "\nLast used by " + machine.lastCustomerId());
+        if (!tip.equals(tooltip.getText())) {
+            tooltip.setText(tip);
+        }
     }
 
     private static String shortCustomer(String customerId) {
