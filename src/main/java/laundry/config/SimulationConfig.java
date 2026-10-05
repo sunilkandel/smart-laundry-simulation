@@ -99,10 +99,10 @@ public record SimulationConfig(
         private DurationRange paymentTime = new DurationRange(1_000, 2_000);
         private double washerFailureChance = 0.05;
         private double kioskFailureChance = 0.05;
-        private long washerRetryDelayMs = 1_000;   // assumption: short pause before re-queuing for a washer
+        private long washerRetryDelayMs = 3_000;   // assumption: customer waits before re-queuing for a washer
         private long paymentRetryDelayMs = 2_000;  // from the brief
-        private long washerResetMs = 2_000;        // assumption: a failed washer is out of use while it resets
-        private long kioskResetMs = 1_500;         // assumption: a failed kiosk reboots before taking customers
+        private long washerResetMs = 6_000;        // assumption: a failed washer is out of use while it resets
+        private long kioskResetMs = 5_000;         // assumption: a failed kiosk reboots before taking customers
         private int ownerCallQueueLength = 30;     // from the brief (bonus)
         private long ownerTravelMs = 3_000;        // assumption: owner needs a moment to arrive
         private double timeScale = 1.0;
