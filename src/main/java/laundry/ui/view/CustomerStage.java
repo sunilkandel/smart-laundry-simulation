@@ -56,7 +56,7 @@ public enum CustomerStage {
             case WASHING, DRYING, PAYING -> machineCode(customer.resource());
             case WASHER_FAILURE, PAYMENT_FAILURE -> "retry";
             case COMPLETED -> "left";
-            case ABORTED -> "stopped";
+            case ABORTED -> "stop";
         };
     }
 

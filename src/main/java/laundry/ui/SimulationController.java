@@ -26,6 +26,7 @@ import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.SplitPane;
@@ -186,6 +187,13 @@ public final class SimulationController {
         Label subtitle = new Label("6 washers · 4 dryers · 2 kiosks · 50 customers");
         subtitle.getStyleClass().add("app-subtitle");
         VBox titles = new VBox(1, title, subtitle);
+        titles.setMinWidth(Region.USE_PREF_SIZE);
+        // Messages (e.g. "Report saved") may be long: shorten them on screen, full text in the tooltip.
+        message.setMaxWidth(230);
+        message.setTextOverrun(OverrunStyle.CENTER_ELLIPSIS);
+        Tooltip messageTip = new Tooltip();
+        messageTip.textProperty().bind(message.textProperty());
+        message.setTooltip(messageTip);
 
         scenario.getStyleClass().add("header-meta");
         clock.getStyleClass().add("clock");

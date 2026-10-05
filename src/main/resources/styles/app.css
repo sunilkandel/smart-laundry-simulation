@@ -595,7 +595,7 @@
     -fx-background-color: transparent;
     -fx-padding: 2 2 2 2;
 }
-.exit-list .list-cell:odd {
+.exit-list .list-cell:filled:odd {
     -fx-background-color: -left-bg;
 }
 

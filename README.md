@@ -16,6 +16,7 @@ The program simulates a self-service laundromat with 6 washing machines, 4 dryer
 - [Using the application](#using-the-application)
 - [Architecture](#architecture)
 - [How the concurrency works](#how-the-concurrency-works)
+- [Usability (HCI) decisions](#usability-hci-decisions)
 - [Assumptions](#assumptions)
 - [Testing performed](#testing-performed)
 - [Requirement checklist](#requirement-checklist)
@@ -38,7 +39,7 @@ An internet connection is needed the first time, so Maven can download its depen
 
 - **Java 21**, using only `java.util.concurrent` for the concurrency: `Thread`, `Semaphore`, `ReentrantLock`, `synchronized`, `AtomicInteger`, `CountDownLatch`, `ScheduledThreadPoolExecutor`, `ConcurrentLinkedQueue` and `CopyOnWriteArrayList`.
 - **JavaFX 21** for the window.
-- **[AtlantaFX](https://github.com/mkpaz/atlantafx) Primer Light** as the base theme (an open-source JavaFX port of GitHub's Primer design system). `src/main/resources/styles/app.css` adds a warm cream look on top.
+- **[AtlantaFX](https://github.com/mkpaz/atlantafx) Primer Light** as the base theme (an open-source JavaFX port of GitHub's Primer design system). `src/main/resources/styles/app.css` keeps the base neutral (near-white background, white panels) and adds a soft colour tint to each of the three stages only.
 - **Colour rule: one colour means one thing, everywhere.** Washing blue, drying apricot, paying lilac, queuing amber, failure pure red, "off" (offline machine, stopped, idle) white with dark grey, available machine green, customer left sand brown, simulation running teal, not arrived a dashed beige outline. Every state also has a text label, so nothing depends on colour alone.
 - **Fonts** (all bundled under the SIL Open Font License in `src/main/resources/fonts`): Plus Jakarta Sans for headings, Inter for body text, JetBrains Mono for the clock, timers, customer IDs and the event log.
 - **JUnit 5** for the automated tests.
@@ -65,30 +66,33 @@ The simulation can also run without the window and print every event to the cons
 
 ```bash
 ./mvnw compile
-java -cp target/classes laundry.ConsoleRunner             # normal day
-java -cp target/classes laundry.ConsoleRunner congested   # bonus scenario
+java -cp target/classes laundry.app.ConsoleRunner                          # normal day
+java -cp target/classes laundry.app.ConsoleRunner congested                # bonus scenario
+java -cp target/classes laundry.app.ConsoleRunner congested --save-report  # also save a report to reports/
 ```
 
 The packaged jar contains the JavaFX libraries for the operating system it was built on. To run it on another OS, build it on that OS.
 
 ## Using the application
 
-| Control | What it does |
-|---------|--------------|
-| **Start simulation** | Starts the normal day with 50 customers. It is disabled while a run is in progress, so there can never be two sets of customers. |
-| **Run congested scenario** | Starts the bonus scenario: both kiosks are broken for the day. |
-| **Stop** | Interrupts every simulation thread, returns all machines and ends the run. |
-| **Reset** | Clears the screen after a run has completed or been stopped. |
-| **Export report** | After a run, saves a text report: settings, all statistics, a table per machine, a table per customer and the full event log. |
-| **Customer tile** (click) | Selects that customer: the journey panel shows every step they took, and the log can be filtered to them. |
-| **All events / Failures only / Selected customer** | Filters the event log. |
-| **Auto-scroll / Clear log** | Follow the newest log lines, or empty the log view. |
+| Control | Shortcut | What it does |
+|---------|----------|--------------|
+| **Start simulation** | F5 | Starts the normal day with 50 customers. It is disabled while a run is in progress, so there can never be two sets of customers. |
+| **Run congested scenario** | F6 | Starts the bonus scenario: both kiosks are broken for the day. |
+| **Stop** | Esc | Asks for confirmation, then interrupts every simulation thread, returns all machines and ends the run. |
+| **Reset** | Ctrl+R | Clears the screen after a run has completed or been stopped. |
+| **Export report** | Ctrl+E | After a run, saves a text report (settings, all statistics, a table per machine, a table per customer and the full event log) straight into the project's `reports/` folder, named by date, time and scenario, e.g. `reports/laundry-report-2026-10-05_234937-normal.txt`. The header confirms where it was saved. |
+| **Customer tile** (click) | | Selects that customer: the journey panel shows every step they took, and the log can be filtered to them. Hovering a tile shows its full status. |
+| **All events / Failures only / Selected customer** | | Filters the event log. |
+| **Auto-scroll / Clear log** | Ctrl+L clears | Follow the newest log lines, or empty the log view. |
+
+Closing the window during a run also asks for confirmation. In both confirmations the safe choice ("Keep running") is the default button, so pressing Enter by accident does no harm.
 
 The window is laid out to follow a customer's journey from left to right, so someone watching the run can see where every customer is without reading the log:
 
-1. Header: scenario, run status (Idle, Running, Completed, Stopped) and the simulation clock.
+1. Header: scenario, run status (Idle, Running, Completed, Stopped), the simulation clock and a progress bar showing how many of the 50 customers have been served.
 2. Flow strip: how many customers are at each step right now, in journey order: not arrived yet, waiting for a washer, washing, waiting for a dryer, drying, waiting to pay, paying, left. A red counter on the right shows customers currently waiting to retry after a failure. The counts come from the customers' real states and always add up to 50.
-3. Three stage columns sharing the main width: (1) Washing, (2) Drying, (3) Payment, each in its own colour. Each column shows how many machines are busy and the average queue wait so far, its own queue (the customers waiting for that step, longest wait first) and its machines. The machines stretch to fill the column, so the dryer and kiosk columns have no empty space. A machine card shows its status badge (AVAILABLE, BUSY, FAILED, OFFLINE), who is using it or who used it last, the time left, a progress bar, and how many cycles it has done, how many times it failed and how busy it has been. A failed machine turns pure red and counts down until it is back. In the congested scenario the payment column also shows what the owner is doing.
+3. Three stage columns sharing the main width: (1) Washing, (2) Drying, (3) Payment & exit, each in its own colour. Each column shows how many machines are busy and the average queue wait so far, its own queue (the customers waiting for that step, longest wait first) and its machines. Washers and dryers stretch to fill their column. In the payment column the kiosks keep their natural size and the rest of the column lists the customers who have left (newest first, with the time they left and how long their visit took). A machine card shows its status badge (AVAILABLE, BUSY, FAILED, OFFLINE), who is using it or who used it last, the time left, a progress bar, and how many cycles it has done, how many times it failed and how busy it has been. A failed machine turns pure red and counts down until it is back. In the congested scenario the payment column also shows what the owner is doing.
 4. All customers: a compact grid with one tile per customer. Dashed until the customer arrives, amber while queuing (with the queue: "→ wash", "→ dry", "→ pay"), solid blue, apricot or lilac while using a machine (with its code, e.g. W3, D2, K1), red while waiting to retry after a failure, sand once they have left.
 5. Customer journey: click any tile to follow that customer. Every step is listed in order with its duration: arrival time, each queue, each machine, any failure and retry wait, and the total. It updates live.
 6. Statistics: the four required statistics in a 2 x 2 grid, with diagnostics below (failures, retries, longest queues, average queue waits, owner status).
@@ -114,8 +118,9 @@ Press **Run congested scenario**. Both kiosks show OFFLINE, so customers who fin
 
 ```
 laundry
+├── app/          Entry points: LaundryApp (JavaFX), Launcher (jar main), ConsoleRunner (headless)
 ├── config/       SimulationConfig (all numbers in one place), DurationRange, Scenario
-├── model/        Customer, CustomerState, MachineStatus, MachineType, OwnerStatus,
+├── model/        Customer, CustomerState, JourneyStep, MachineStatus, MachineType, OwnerStatus,
 │                 SimulationEvent, EventType, plus immutable snapshot records for the UI
 ├── concurrency/  MachinePool   - the resource manager (washers, dryers, payment points)
 │                 CustomerTask  - what one customer thread does
@@ -123,10 +128,11 @@ laundry
 ├── service/      LaundrySimulation - lifecycle: start, completion, stop
 │                 StatisticsService - shared counters
 │                 EventLog          - structured event publishing
-│                 RunReport         - plain-text report for Export report
-├── ui/           LaundryApp, Launcher, SimulationController and the view classes
-├── util/         TimeFormat
-└── ConsoleRunner - headless runner
+├── report/       RunReport (builds the text report), ReportExporter (reports/ folder, file names)
+├── ui/           SimulationController - wires the window to a simulation (FX thread only)
+│   └── view/     FlowStrip, StageColumn, MachineCard, ExitPanel, CustomerBoard, JourneyPanel,
+│                 StatisticsPanel, CustomerTable, EventLogPanel, CustomerStage (shared colours/labels)
+└── util/         TimeFormat
 ```
 
 The core (`config`, `model`, `concurrency`, `service`) does not import JavaFX. The same code runs the GUI, the console runner and the tests.
@@ -228,6 +234,25 @@ Simulation threads never touch a JavaFX control. They only:
 
 A `Timeline` on the JavaFX thread runs every 100 ms. It empties the queue into the log and reads snapshots of machines (taken under each pool's lock), customers and statistics. Polling at a fixed rate keeps the screen in step with the real state without sending the FX thread hundreds of separate `runLater` calls. The JavaFX thread never sleeps, joins or waits for a machine. Stop runs on its own `Stop-Request` thread because it joins the simulation threads.
 
+## Usability (HCI) decisions
+
+The interface was checked against Nielsen's ten usability heuristics:
+
+| Heuristic | How the interface follows it |
+|-----------|------------------------------|
+| Visibility of system status | Status chip, simulation clock and "n of 50 served" progress bar; live counts per step in the flow strip; every machine shows its state, user and time left; failures turn red with a countdown. |
+| Match with the real world | The screen reads left to right in the order a customer moves (wash, dry, pay, leave), and uses the words of a laundromat (queue, washer, kiosk, left the laundry). |
+| User control and freedom | Stop and Reset at any time; tile selection and log filters can be changed freely; Auto-scroll can be switched off to read older lines. |
+| Consistency and standards | One colour per meaning everywhere (see Technologies); the same customer codes (C01 to C50) in tiles, queues, journey and exit list. |
+| Error prevention | Start is disabled while a run is active; Stop and closing during a run ask for confirmation, with "Keep running" as the default button. |
+| Recognition rather than recall | Legend above the customer board, labels on every state (never colour alone), tooltips on buttons (with shortcut), flow steps, tiles and machine cards. |
+| Flexibility and efficiency | Keyboard shortcuts for every main action; one-key export (Ctrl+E) straight into the reports folder with a generated file name. |
+| Aesthetic and minimalist design | Neutral base, tints only on the stages, no decorative elements; detail (machine history, journey) appears where it is needed. |
+| Help users recover from errors | Export errors are shown in the header with the reason; a stopped run can be reset and started again. |
+| Help and documentation | Tooltips, the empty-state hints ("click a tile to follow a customer", "Nobody has left yet"), and this README. |
+
+Text is at least 10 px (most is 12 to 13 px), and text on coloured backgrounds uses the dark shade of the same hue for a contrast ratio of at least 4.5:1.
+
 ## Assumptions
 
 The brief leaves these points open. Each choice is a named value in `SimulationConfig`:
@@ -245,7 +270,7 @@ The brief leaves these points open. Each choice is a named value in `SimulationC
 
 All results below were produced in this environment (Linux, OpenJDK 21.0.12). Nothing is copied from expected output.
 
-### Automated tests (`./mvnw test`): 16 tests, all passing
+### Automated tests (`./mvnw test`): 17 tests, all passing
 
 The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50-customer run takes a few seconds. `LaundrySimulationTest` also replays each run's event log machine by machine and fails if a machine is ever acquired while someone else holds it, released by the wrong customer, or used while it is resetting.
 
@@ -264,10 +289,13 @@ The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50
 | - | Congested run with fewer customers than the call threshold still completes (found in code review) | `smallCongestedRunStillCompletes` | Pass |
 | - | Per-machine cycle and failure counts add up to the run totals; every customer's journey visits washer, dryer and payment in order and its failure steps match the log | `machineCountersJourneysAndWaitTimesMatchTheRun` | Pass |
 | - | Exported report contains the required statistics, every machine, all 50 customer threads and the full log | `reportContainsRequiredStatisticsEveryMachineAndEveryCustomer` | Pass |
+| - | Reports are written into missing folders and named by date, time and scenario | `ReportExporterTest` | Pass |
 
 The whole suite was also run 5 times in a row to look for timing-dependent failures: all 13 tests at that point passed in every run. A 14th test was added after the code review (below).
 
 A code review of the finished source found two bugs, both fixed and retested. A congested run with fewer than 30 customers could never call the owner and hung; the owner is now called at 30 or at the total customer count, whichever is smaller. Stopping the console runner with Ctrl+C or SIGTERM printed a stack trace instead of the report; the report is now printed by the thread that ends the run. Checked with SIGTERM: the report printed and every machine was idle.
+
+A second, broader review of the reorganised code found four more bugs, also fixed. A cycle cut short by Stop was counted as a completed machine cycle (the stop test now compares each machine's completed cycles with the log, and fails without the fix). Console arguments had become case-sensitive and typos were ignored; they are case-insensitive again and unknown ones are rejected. Ctrl+C during the console report could cut the saved file short; the shutdown hook now waits for it. The end of a run waited a fixed 3 s for machine resets; it now waits for the longest (scaled) reset.
 
 ### Real-time runs (time scale 1.0)
 
@@ -290,8 +318,11 @@ In the congested GUI run, `Customer-30-Thread` called the owner at 00:51.5 when 
 | 13 | Resizing the window during a run | Window redrew straight away and the clock kept running |
 | - | Reset, then a new run | Worked; the second run started cleanly |
 | - | Closing the window during a congested run (10 customer threads alive), packaged jar | `stop()` ran from `Application.stop()`, the log showed "resources idle: yes", and the JVM exited 93 ms after the close |
-| - | Export report through the real save dialog after a completed run | A 52 KB text file was written; its statistics (50 / 50, 12.36 s, 6 / 6, 4 / 4) and machine table matched the screen |
+| - | Export report after a completed run | A 52 KB text file was written; its statistics (50 / 50, 12.36 s, 6 / 6, 4 / 4) and machine table matched the screen |
+| - | Ctrl+E after a stopped run | `reports/laundry-report-2026-10-05_234937-normal.txt` was created; machines show only the cycles that really finished |
 | - | Clicking customer tiles during a run | The journey panel switched customer and kept updating live |
+| - | F5 to start, Esc to stop | F5 started a run; Esc opened the Stop confirmation, and Enter (default "Keep running") left the run going |
+| - | Closing the window during a run | The confirmation appeared; choosing "Close" stopped all threads ("resources idle: yes") and the process exited |
 | - | Packaged jar (`java -jar target/smart-laundry-simulation.jar`) | Starts and runs both scenarios; the screenshots above were taken from it |
 
 ## Requirement checklist
@@ -351,17 +382,11 @@ smart-laundry-simulation/
 ├── pom.xml                       Maven build (JavaFX, AtlantaFX, JUnit, shade, javafx plugin)
 ├── mvnw, mvnw.cmd, .mvn/         Maven Wrapper
 ├── docs/screenshots/             Screenshots of real runs
+├── reports/                      Exported run reports (created on first export, not committed)
 └── src/
-    ├── main/java/laundry/
-    │   ├── ConsoleRunner.java
-    │   ├── config/      SimulationConfig, DurationRange, Scenario
-    │   ├── model/       Customer, states, events, snapshots
-    │   ├── concurrency/ MachinePool, CustomerTask, OwnerTask
-    │   ├── service/     LaundrySimulation, StatisticsService, EventLog, RunReport
-    │   ├── ui/          LaundryApp, Launcher, SimulationController, FlowStrip, StageColumn,
-    │   │                MachineCard, CustomerBoard, JourneyPanel, CustomerStage,
-    │   │                StatisticsPanel, CustomerTable, EventLogPanel
-    │   └── util/        TimeFormat
-    ├── main/resources/  styles/app.css, fonts/ (Inter, Plus Jakarta Sans, JetBrains Mono + licences)
-    └── test/java/laundry/  MachinePoolTest, LaundrySimulationTest
+    ├── main/java/laundry/        Packages as listed under Architecture
+    ├── main/resources/
+    │   ├── styles/app.css        Colours, fonts and layout styling
+    │   └── fonts/                Inter, Plus Jakarta Sans, JetBrains Mono (+ OFL licences)
+    └── test/java/laundry/        MachinePoolTest, LaundrySimulationTest, ReportExporterTest
 ```
