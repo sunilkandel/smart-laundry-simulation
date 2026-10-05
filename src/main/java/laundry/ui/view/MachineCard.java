@@ -1,7 +1,10 @@
 package laundry.ui.view;
 
+import java.util.function.LongUnaryOperator;
+
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.Tooltip;
@@ -12,6 +15,7 @@ import javafx.scene.layout.VBox;
 
 import javafx.util.Duration;
 
+import atlantafx.base.controls.Popover;
 import laundry.model.MachineSnapshot;
 import laundry.model.MachineStatus;
 import laundry.util.TimeFormat;
@@ -26,6 +30,7 @@ public final class MachineCard extends VBox {
     private static final PseudoClass BUSY = PseudoClass.getPseudoClass("busy");
     private static final PseudoClass FAILED = PseudoClass.getPseudoClass("failed");
     private static final PseudoClass OFFLINE = PseudoClass.getPseudoClass("offline");
+    private static final PseudoClass FAULTY = PseudoClass.getPseudoClass("faulty");
 
     private final Label badge = new Label();
     private final Label occupant = new Label();
@@ -35,6 +40,10 @@ public final class MachineCard extends VBox {
     private final Tooltip tooltip = new Tooltip();
     private MachineSnapshot latest;
     private long latestBusyPercent;
+    private long latestElapsedMs;
+    private LongUnaryOperator latestToClock = nanos -> 0;
+    private Popover popover;          // created on first click
+    private MachineDetails details;
 
     public MachineCard(String machineName) {
         getStyleClass().add("machine-card");
@@ -54,6 +63,8 @@ public final class MachineCard extends VBox {
         // Built only when the tooltip opens, not on every 100 ms refresh.
         tooltip.setOnShowing(e -> tooltip.setText(tooltipText()));
         Tooltip.install(this, tooltip);
+        setCursor(Cursor.HAND);
+        setOnMouseClicked(e -> toggleDetails());
         setMaxHeight(Double.MAX_VALUE);
         getChildren().addAll(row(name, badge), row(occupant, timer), progress, usage);
     }
@@ -61,14 +72,16 @@ public final class MachineCard extends VBox {
     /**
      * @param offlineNote shown for an out-of-service machine (e.g. the owner's status)
      * @param elapsedMs   simulation time so far, for the busy percentage
+     * @param toClock     converts System.nanoTime() values to the simulation clock (ms)
      */
-    public void show(MachineSnapshot machine, String offlineNote, long elapsedMs) {
+    public void show(MachineSnapshot machine, String offlineNote, long elapsedMs, LongUnaryOperator toClock) {
         MachineStatus status = machine.status();
         pseudoClassStateChanged(AVAILABLE, status == MachineStatus.AVAILABLE);
         pseudoClassStateChanged(BUSY, status == MachineStatus.BUSY);
         pseudoClassStateChanged(FAILED, status == MachineStatus.FAILED);
-        pseudoClassStateChanged(OFFLINE, status == MachineStatus.OUT_OF_SERVICE);
-        badge.setText(status == MachineStatus.OUT_OF_SERVICE ? "OFFLINE" : status.label().toUpperCase());
+        pseudoClassStateChanged(OFFLINE, status == MachineStatus.OUT_OF_SERVICE || status == MachineStatus.BROKEN_DOWN);
+        pseudoClassStateChanged(FAULTY, machine.breakdownPending());
+        badge.setText(badgeText(status));
 
         switch (status) {
             case BUSY -> {
@@ -86,6 +99,11 @@ public final class MachineCard extends VBox {
                 timer.setText("");
                 progress.setProgress(0);
             }
+            case BROKEN_DOWN -> {
+                occupant.setText("Broke down at " + TimeFormat.clock(toClock.applyAsLong(machine.brokenAtNanos())));
+                timer.setText("");
+                progress.setProgress(0);
+            }
             default -> {
                 occupant.setText(machine.lastCustomerId() == null
                         ? "Free" : "Free · last used by " + shortCustomer(machine.lastCustomerId()));
@@ -96,8 +114,44 @@ public final class MachineCard extends VBox {
         long busyPercent = elapsedMs <= 0 ? 0 : Math.min(100, Math.round(100.0 * machine.busyMs() / elapsedMs));
         usage.setText(machine.completedCycles() + " done · " + machine.failures()
                 + (machine.failures() == 1 ? " failure" : " failures") + " · busy " + busyPercent + "%");
+        if (machine.breakdownPending()) {
+            usage.setText("Faulty · goes out of order after this cycle");
+        }
         latest = machine;
         latestBusyPercent = busyPercent;
+        latestElapsedMs = elapsedMs;
+        latestToClock = toClock;
+        if (popover != null && popover.isShowing()) {
+            details.show(machine, elapsedMs, toClock);
+        }
+    }
+
+    static String badgeText(MachineStatus status) {
+        return switch (status) {
+            case OUT_OF_SERVICE -> "OFFLINE";
+            case BROKEN_DOWN -> "OUT OF ORDER";
+            default -> status.label().toUpperCase();
+        };
+    }
+
+    /** Opens (or closes) the small detail panel above this machine. */
+    private void toggleDetails() {
+        if (latest == null) {
+            return;
+        }
+        if (popover == null) {
+            details = new MachineDetails();
+            popover = new Popover(details);
+            popover.setArrowLocation(Popover.ArrowLocation.BOTTOM_CENTER);
+            popover.setDetachable(false);
+            popover.setHeaderAlwaysVisible(false);
+        }
+        if (popover.isShowing()) {
+            popover.hide();
+            return;
+        }
+        details.show(latest, latestElapsedMs, latestToClock);
+        popover.show(this);
     }
 
     private String tooltipText() {
@@ -109,7 +163,8 @@ public final class MachineCard extends VBox {
                 + (m.status() == MachineStatus.BUSY ? " · " + m.customerId() : "")
                 + "\n" + m.completedCycles() + " cycles completed, " + m.failures() + " failed"
                 + "\nIn use " + TimeFormat.seconds(m.busyMs()) + " (" + latestBusyPercent + "% of the run)"
-                + (m.lastCustomerId() == null ? "" : "\nLast used by " + m.lastCustomerId());
+                + (m.lastCustomerId() == null ? "" : "\nLast used by " + m.lastCustomerId())
+                + "\nClick for details";
     }
 
     private static String shortCustomer(String customerId) {

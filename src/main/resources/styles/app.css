@@ -616,3 +616,69 @@
     -fx-background-radius: 3px;
     -fx-background-insets: 0;
 }
+
+/* ---------- machine detail panel (popover above a clicked machine) ---------- */
+
+.machine-details {
+    -fx-padding: 10 12 10 12;
+    -fx-spacing: 8px;
+}
+
+.details-title {
+    -fx-font-family: "Plus Jakarta Sans SemiBold";
+    -fx-font-size: 14px;
+    -fx-text-fill: -ink;
+}
+
+.details-caption {
+    -fx-font-size: 12px;
+    -fx-text-fill: -ink-muted;
+}
+
+.details-value {
+    -fx-font-family: "Inter Medium";
+    -fx-font-size: 12px;
+    -fx-text-fill: -ink;
+}
+
+.details-chip {
+    -fx-font-family: "JetBrains Mono";
+    -fx-font-size: 11px;
+    -fx-padding: 1 5 1 5;
+    -fx-background-radius: 4px;
+    -fx-border-radius: 4px;
+}
+.details-chip.chip-done   { -fx-text-fill: -ink;       -fx-background-color: #F1F3F5; -fx-border-color: -line; }
+.details-chip.chip-failed { -fx-text-fill: -fail-text; -fx-background-color: -fail-bg; -fx-border-color: -fail-line; }
+
+.details-note {
+    -fx-font-size: 12px;
+    -fx-text-fill: -off;
+    -fx-background-color: -off-bg;
+    -fx-border-color: -off-line;
+    -fx-padding: 5 7 5 7;
+    -fx-background-radius: 4px;
+    -fx-border-radius: 4px;
+}
+
+.details-available .badge      { -fx-text-fill: -free; -fx-background-color: -free-bg; }
+.details-busy .badge           { -fx-text-fill: white; -fx-background-color: -ink; }
+.details-failed .badge         { -fx-text-fill: white; -fx-background-color: -fail; }
+.details-out-of-service .badge,
+.details-broken-down .badge    { -fx-text-fill: -off; -fx-background-color: white; -fx-border-color: -off; }
+
+/* A machine due to break down: its usage line warns in the "off" colour. */
+.machine-card:faulty .machine-usage {
+    -fx-font-family: "Inter Medium";
+    -fx-text-fill: -off;
+}
+
+/* ---------- machine timeline tab ---------- */
+
+.timeline-panel {
+    -fx-background-color: -panel;
+}
+
+.timeline-canvas {
+    -fx-background-color: white;
+}

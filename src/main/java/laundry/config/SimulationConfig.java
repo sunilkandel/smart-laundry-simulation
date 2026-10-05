@@ -59,6 +59,19 @@ public record SimulationConfig(
         return builder().scenario(Scenario.CONGESTED).build();
     }
 
+    /** Extra scenario beyond the brief: some machines break down for good during the day. */
+    public static SimulationConfig breakdown() {
+        return builder().scenario(Scenario.BREAKDOWN).build();
+    }
+
+    public static SimulationConfig of(Scenario scenario) {
+        return switch (scenario) {
+            case NORMAL -> standard();
+            case CONGESTED -> congested();
+            case BREAKDOWN -> breakdown();
+        };
+    }
+
     public static Builder builder() {
         return new Builder();
     }

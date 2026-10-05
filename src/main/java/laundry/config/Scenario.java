@@ -4,9 +4,9 @@ package laundry.config;
 public enum Scenario {
     NORMAL("Normal day"),
     /** Bonus: both payment kiosks are broken for the day and the owner is called when the queue builds up. */
-    CONGESTED("Congested day (kiosks down)"),
+    CONGESTED("Congested day (bonus)"),
     /** Extra (not in the brief): during the day one kiosk and one or two washers break down for good. */
-    BREAKDOWN("Breakdown day (machines out of order)");
+    BREAKDOWN("Breakdown day (extra)");
 
     private final String label;
 

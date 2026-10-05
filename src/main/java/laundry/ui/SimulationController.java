@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.logging.Level;
@@ -24,7 +26,9 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
+import javafx.collections.FXCollections;
 import javafx.scene.control.Button;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
@@ -38,7 +42,9 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
+import javafx.util.StringConverter;
 
+import laundry.config.Scenario;
 import laundry.config.SimulationConfig;
 import laundry.model.CustomerSnapshot;
 import laundry.model.CustomerState;
@@ -59,6 +65,7 @@ import laundry.ui.view.EventLogPanel;
 import laundry.ui.view.ExitPanel;
 import laundry.ui.view.FlowStrip;
 import laundry.ui.view.JourneyPanel;
+import laundry.ui.view.MachineTimeline;
 import laundry.ui.view.StageColumn;
 import laundry.ui.view.StatisticsPanel;
 import laundry.util.TimeFormat;
@@ -90,14 +97,14 @@ public final class SimulationController {
     private final ConcurrentLinkedQueue<SimulationEvent> pendingEvents = new ConcurrentLinkedQueue<>();
     private final Timeline refresher = new Timeline(new KeyFrame(REFRESH_INTERVAL, e -> refresh()));
 
-    private final Label scenario = new Label("No simulation running");
+    private final Label scenario = new Label("No run yet");
     private final Label status = new Label();
     private final Label clock = new Label("00:00.0");
     private final Label message = new Label();
     private final ProgressBar runProgress = new ProgressBar(0);
     private final Label runProgressLabel = new Label(servedText(0));
-    private final Button startNormal = new Button("Start simulation");
-    private final Button startCongested = new Button("Run congested scenario");
+    private final ChoiceBox<Scenario> scenarioChoice = new ChoiceBox<>(FXCollections.observableArrayList(Scenario.values()));
+    private final Button startNormal = new Button("Start");
     private final Button stop = new Button("Stop");
     private final Button reset = new Button("Reset");
     private final Button export = new Button("Export report");
@@ -112,22 +119,40 @@ public final class SimulationController {
     private final StatisticsPanel statistics = new StatisticsPanel();
     private final CustomerTable customerTable = new CustomerTable();
     private final EventLogPanel eventLog = new EventLogPanel();
+    private final MachineTimeline timeline = new MachineTimeline();
+    private Tab timelineTab;
+    private long lastTimelineDraw;
     private BorderPane root;
 
     public SimulationController() {
         refresher.setCycleCount(Timeline.INDEFINITE);
         startNormal.getStyleClass().add("button-live");
         stop.getStyleClass().add("button-off");
-        startNormal.setOnAction(e -> start(SimulationConfig.standard()));
-        startCongested.setOnAction(e -> start(SimulationConfig.congested()));
+        scenarioChoice.setValue(Scenario.NORMAL);
+        scenarioChoice.setPrefWidth(190);
+        scenarioChoice.setMaxWidth(190);
+        scenarioChoice.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Scenario scenario) {
+                return scenario == null ? "" : scenario.label();
+            }
+
+            @Override
+            public Scenario fromString(String text) {
+                return null;
+            }
+        });
+        startNormal.setOnAction(e -> start(SimulationConfig.of(scenarioChoice.getValue())));
         stop.setOnAction(e -> requestStop());
         reset.setOnAction(e -> reset());
         export.setOnAction(e -> exportReport());
         board.setOnSelect(this::onCustomerSelected);
         payment.useFiller(exitPanel);
         // Recognition rather than recall: every control explains itself and shows its shortcut.
-        startNormal.setTooltip(tip("Start a normal day with 50 customers (F5)"));
-        startCongested.setTooltip(tip("Bonus scenario: both kiosks are broken; the owner is called at 30 waiting (F6)"));
+        startNormal.setTooltip(tip("Start the selected scenario with 50 customers (F5)"));
+        scenarioChoice.setTooltip(tip("Normal day: the assignment's requirements.\n"
+                + "Congested day (bonus): both kiosks broken, owner called at 30 waiting.\n"
+                + "Breakdown day (extra): one kiosk and one or two washers break down for good."));
         stop.setTooltip(tip("Stop the run; asks for confirmation first (Esc)"));
         reset.setTooltip(tip("Clear the screen after a finished run (Ctrl+R)"));
         export.setTooltip(tip("Save a text report of the finished run into the reports/ folder (Ctrl+E)"));
@@ -169,7 +194,9 @@ public final class SimulationController {
         workScroll.setFitToHeight(true);
         workScroll.getStyleClass().add("work-scroll");
 
-        TabPane bottom = new TabPane(new Tab("Event log", eventLog), new Tab("Customer table", customerTable));
+        timelineTab = new Tab("Machine timeline", timeline);
+        timelineTab.setOnSelectionChanged(e -> lastTimelineDraw = 0);   // draw at once when opened
+        TabPane bottom = new TabPane(new Tab("Event log", eventLog), timelineTab, new Tab("Customer table", customerTable));
         bottom.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         bottom.getSelectionModel().selectFirst();
         bottom.getStyleClass().add("bottom-tabs");
@@ -206,10 +233,11 @@ public final class SimulationController {
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox buttons = new HBox(8, startNormal, startCongested, stop, reset, export);
+        HBox buttons = new HBox(8, scenarioChoice, startNormal, stop, reset, export);
+        buttons.setAlignment(Pos.CENTER_RIGHT);
         buttons.setAlignment(Pos.CENTER_RIGHT);
         // Status, clock and buttons keep their full size; only the scenario name may shorten.
-        for (Region fixed : List.of(status, clock, clockCaption, progressBox, buttons, startNormal, startCongested,
+        for (Region fixed : List.of(status, clock, clockCaption, progressBox, buttons, scenarioChoice, startNormal,
                 stop, reset, export)) {
             fixed.setMinWidth(Region.USE_PREF_SIZE);
         }
@@ -223,7 +251,6 @@ public final class SimulationController {
     /** Keyboard shortcuts for the main actions; each fires the button, so disabled buttons do nothing. */
     public void installShortcuts(Scene scene) {
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F5), startNormal::fire);
-        scene.getAccelerators().put(new KeyCodeCombination(KeyCode.F6), startCongested::fire);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.ESCAPE), stop::fire);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN), reset::fire);
         scene.getAccelerators().put(new KeyCodeCombination(KeyCode.E, KeyCombination.SHORTCUT_DOWN), export::fire);
@@ -321,6 +348,7 @@ public final class SimulationController {
             return;   // an older run, already replaced by Reset/Start
         }
         refresh();
+        drawTimeline(finished, true);
         refresher.stop();
         if (finished.phase() == LaundrySimulation.Phase.COMPLETED) {
             showStatus("Completed", "completed");
@@ -337,7 +365,7 @@ public final class SimulationController {
         simulation = null;
         refresher.stop();
         clearViews();
-        scenario.setText("No simulation running");
+        scenario.setText("No run yet");
         clock.setText("00:00.0");
         runProgress.setProgress(0);
         runProgressLabel.setText(servedText(0));
@@ -401,6 +429,7 @@ public final class SimulationController {
         renderFloor(sim, customers, stats);
         board.update(customers);
         showJourney(sim);
+        drawTimeline(sim, false);
         long inside = customers.stream().filter(c -> !c.state().isTerminal()).count();
         statistics.update(stats, sim, inside);
         customerTable.update(customers);
@@ -416,15 +445,33 @@ public final class SimulationController {
         List<MachineSnapshot> dryerStates = sim.machines(MachineType.DRYER);
         List<MachineSnapshot> paymentStates = sim.machines(MachineType.PAYMENT);
         washers.update(washerStates, waiting(customers, CustomerState.WAITING_FOR_WASHER), m -> "Out of service",
-                stats.averageWasherWaitMs(), elapsed);
+                stats.averageWasherWaitMs(), elapsed, sim::simulationMillisAt);
         dryers.update(dryerStates, waiting(customers, CustomerState.WAITING_FOR_DRYER), m -> "Out of service",
-                stats.averageDryerWaitMs(), elapsed);
+                stats.averageDryerWaitMs(), elapsed, sim::simulationMillisAt);
         payment.update(paymentStates, waiting(customers, CustomerState.WAITING_FOR_PAYMENT),
-                m -> offlinePaymentNote(m, owner), stats.averagePaymentWaitMs(), elapsed);
+                m -> offlinePaymentNote(m, owner), stats.averagePaymentWaitMs(), elapsed, sim::simulationMillisAt);
         payment.setNote(ownerNote(sim, owner), owner == OwnerStatus.NOT_CALLED || owner == OwnerStatus.ON_THE_WAY);
         exitPanel.update(customers, sim::simulationMillisAt);
         flowStrip.update(customers, sim.config().customerCount(), inService(washerStates), inService(dryerStates),
                 inService(paymentStates));
+    }
+
+    /** Redraws the timeline at most twice a second, and only while its tab is open. */
+    private void drawTimeline(LaundrySimulation sim, boolean force) {
+        long now = System.currentTimeMillis();
+        if (!timelineTab.isSelected() || (!force && now - lastTimelineDraw < 500)) {
+            return;
+        }
+        lastTimelineDraw = now;
+        List<String> order = new ArrayList<>();
+        Map<String, MachineType> types = new HashMap<>();
+        for (MachineType type : MachineType.values()) {
+            for (MachineSnapshot machine : sim.machines(type)) {
+                order.add(machine.name());
+                types.put(machine.name(), type);
+            }
+        }
+        timeline.update(order, types, sim.events().history(), sim.elapsedMillis());
     }
 
     private void onCustomerSelected(int number) {
@@ -503,6 +550,7 @@ public final class SimulationController {
         statistics.clear();
         customerTable.clear();
         eventLog.clear();
+        timeline.clear();
     }
 
     private void showStatus(String text, String styleClass) {
@@ -513,7 +561,7 @@ public final class SimulationController {
     private void updateControls() {
         boolean running = simulation != null && simulation.phase() == LaundrySimulation.Phase.RUNNING;
         startNormal.setDisable(running);
-        startCongested.setDisable(running);
+        scenarioChoice.setDisable(running);
         stop.setDisable(!running || stopRequested);
         reset.setDisable(running || simulation == null);
         export.setDisable(running || simulation == null);

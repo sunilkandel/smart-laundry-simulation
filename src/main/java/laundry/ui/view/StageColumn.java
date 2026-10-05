@@ -3,6 +3,7 @@ package laundry.ui.view;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.LongUnaryOperator;
 
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -72,23 +73,28 @@ public final class StageColumn extends VBox {
      * @param averageWaitMs average time customers have queued for this step so far
      * @param elapsedMs     simulation time so far (for each machine's busy percentage)
      */
-    public void update(List<MachineSnapshot> machines, List<String> waitingIds, Function<MachineSnapshot, String> offlineNote,
-                double averageWaitMs, long elapsedMs) {
+    public void update(List<MachineSnapshot> machines, List<String> waitingIds,
+                       Function<MachineSnapshot, String> offlineNote, double averageWaitMs, long elapsedMs,
+                       LongUnaryOperator toClock) {
         rebuildCardsIfMachinesChanged(machines);
         int busy = 0;
         int inService = 0;
+        int broken = 0;
         for (int i = 0; i < machines.size(); i++) {
             MachineSnapshot machine = machines.get(i);
-            cardViews.get(i).show(machine, offlineNote.apply(machine), elapsedMs);
+            cardViews.get(i).show(machine, offlineNote.apply(machine), elapsedMs, toClock);
             if (machine.status() == MachineStatus.BUSY) {
                 busy++;
             }
-            if (machine.status() != MachineStatus.OUT_OF_SERVICE) {
+            if (machine.status() == MachineStatus.BROKEN_DOWN) {
+                broken++;
+            } else if (machine.status() != MachineStatus.OUT_OF_SERVICE) {
                 inService++;
             }
         }
         String inUse = inService == 0 ? "No machine in service" : busy + " of " + inService + " busy";
-        usage.setText(inUse + " · avg wait " + TimeFormat.seconds(averageWaitMs));
+        usage.setText(inUse + (broken > 0 ? " · " + broken + " out of order" : "")
+                + " · avg wait " + TimeFormat.seconds(averageWaitMs));
         showQueue(waitingIds);
     }
 
