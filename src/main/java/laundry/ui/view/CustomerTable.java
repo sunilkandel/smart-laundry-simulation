@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.ui.view;
 
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,7 +26,7 @@ import laundry.model.CustomerState;
 import laundry.util.TimeFormat;
 
 /** Customers who have arrived, still-active ones first, with their live state. Updated only on the FX thread. */
-final class CustomerTable extends TableView<CustomerTable.Row> {
+public final class CustomerTable extends TableView<CustomerTable.Row> {
 
     /** Property-backed row so cells update in place instead of the whole table being rebuilt. */
     static final class Row {
@@ -59,7 +59,7 @@ final class CustomerTable extends TableView<CustomerTable.Row> {
             .thenComparingInt(row -> row.number));
     private final Map<String, Row> rowsById = new HashMap<>();
 
-    CustomerTable() {
+    public CustomerTable() {
         setItems(sortedRows);
         getStyleClass().addAll(Styles.DENSE, Styles.STRIPED, Tweaks.EDGE_TO_EDGE, "customer-table");
         setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -83,7 +83,7 @@ final class CustomerTable extends TableView<CustomerTable.Row> {
         getColumns().addAll(List.of(id, thread, state, resource, inState, total));
     }
 
-    void update(List<CustomerSnapshot> customers) {
+    public void update(List<CustomerSnapshot> customers) {
         for (CustomerSnapshot snapshot : customers) {
             Row row = rowsById.get(snapshot.id());
             if (row == null) {
@@ -95,7 +95,7 @@ final class CustomerTable extends TableView<CustomerTable.Row> {
         }
     }
 
-    void clear() {
+    public void clear() {
         rows.clear();
         rowsById.clear();
     }

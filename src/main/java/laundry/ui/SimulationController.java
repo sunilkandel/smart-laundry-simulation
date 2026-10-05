@@ -2,10 +2,7 @@ package laundry.ui;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -45,7 +42,16 @@ import laundry.model.OwnerStatus;
 import laundry.model.SimulationEvent;
 import laundry.model.StatisticsSnapshot;
 import laundry.service.LaundrySimulation;
-import laundry.service.RunReport;
+import laundry.report.ReportExporter;
+import laundry.report.RunReport;
+import laundry.ui.view.CustomerBoard;
+import laundry.ui.view.CustomerStage;
+import laundry.ui.view.CustomerTable;
+import laundry.ui.view.EventLogPanel;
+import laundry.ui.view.FlowStrip;
+import laundry.ui.view.JourneyPanel;
+import laundry.ui.view.StageColumn;
+import laundry.ui.view.StatisticsPanel;
 import laundry.util.TimeFormat;
 
 /**
@@ -62,7 +68,7 @@ import laundry.util.TimeFormat;
  * events per run. Nothing on the FX thread sleeps, joins, waits for a machine or writes files, so
  * the window stays responsive.
  */
-final class SimulationController {
+public final class SimulationController {
 
     private static final Logger LOGGER = Logger.getLogger(SimulationController.class.getName());
     private static final Duration REFRESH_INTERVAL = Duration.millis(100);
@@ -97,7 +103,7 @@ final class SimulationController {
     private final EventLogPanel eventLog = new EventLogPanel();
     private BorderPane root;
 
-    SimulationController() {
+    public SimulationController() {
         refresher.setCycleCount(Timeline.INDEFINITE);
         startNormal.getStyleClass().add("button-live");
         stop.getStyleClass().add("button-off");
@@ -119,7 +125,7 @@ final class SimulationController {
      * with the board of all customers, the selected customer's journey and the statistics, and
      * the log/table tabs at the bottom.
      */
-    Parent buildView() {
+    public Parent buildView() {
         root = new BorderPane();
         root.getStyleClass().add("app-root");
         root.setTop(new VBox(buildHeader(), flowStrip));
@@ -262,9 +268,14 @@ final class SimulationController {
         }
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Export run report");
-        chooser.setInitialFileName("laundry-report-"
-                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".txt");
+        chooser.setInitialFileName(ReportExporter.defaultFileName(finished.config().scenario()));
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Text files", "*.txt"));
+        try {
+            // Reports are kept together in the project's reports/ folder by default.
+            chooser.setInitialDirectory(ReportExporter.reportsDirectory().toFile());
+        } catch (IOException e) {
+            LOGGER.log(Level.WARNING, "Could not create the reports folder; using the default location", e);
+        }
         File file = chooser.showSaveDialog(root.getScene().getWindow());
         if (file == null) {
             return;
@@ -273,8 +284,8 @@ final class SimulationController {
         Thread writer = new Thread(() -> {
             String result;
             try {
-                Files.writeString(file.toPath(), report, StandardCharsets.UTF_8);
-                result = "Report saved to " + file.getName();
+                Path written = ReportExporter.write(file.toPath(), report);
+                result = "Report saved: " + written.getFileName();
             } catch (IOException e) {
                 LOGGER.log(Level.WARNING, "Could not write report", e);
                 result = "Could not save report: " + e.getMessage();
@@ -287,7 +298,7 @@ final class SimulationController {
     }
 
     /** Called when the window closes; blocking here is acceptable because the app is exiting. */
-    void shutdown() {
+    public void shutdown() {
         refresher.stop();
         if (simulation != null) {
             simulation.stop();

@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.ui.view;
 
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -25,7 +25,7 @@ import laundry.model.SimulationEvent;
 import laundry.util.TimeFormat;
 
 /** Scrolling live event log. Only the FX thread calls {@link #append}. */
-final class EventLogPanel extends VBox {
+public final class EventLogPanel extends VBox {
 
     /** Older lines are dropped so a long session cannot keep growing memory. */
     private static final int MAX_LINES = 3_000;
@@ -41,7 +41,7 @@ final class EventLogPanel extends VBox {
     private final ToggleButton showCustomer = new ToggleButton("Selected customer");
     private String selectedCustomer;
 
-    EventLogPanel() {
+    public EventLogPanel() {
         getStyleClass().add("log-panel");
         count.getStyleClass().add("section-meta");
         Label columns = new Label("wall clock · sim clock · who · thread · event");
@@ -84,7 +84,7 @@ final class EventLogPanel extends VBox {
         updateCount();
     }
 
-    void append(List<SimulationEvent> batch) {
+    public void append(List<SimulationEvent> batch) {
         if (batch.isEmpty()) {
             return;
         }
@@ -97,7 +97,7 @@ final class EventLogPanel extends VBox {
     }
 
     /** Customer used by the "Selected customer" filter, e.g. {@code Customer-07}. */
-    void setSelectedCustomer(String customerId) {
+    public void setSelectedCustomer(String customerId) {
         selectedCustomer = customerId;
         applyFilter();
     }
@@ -122,7 +122,7 @@ final class EventLogPanel extends VBox {
         }
     }
 
-    void clear() {
+    public void clear() {
         lines.clear();
         updateCount();
     }

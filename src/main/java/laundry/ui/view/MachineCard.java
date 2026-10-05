@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.ui.view;
 
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
@@ -17,7 +17,7 @@ import laundry.util.TimeFormat;
  * Compact panel for one machine. It only shows a snapshot of the real machine state and has no
  * timer or animation of its own. Status is shown as text (badge) as well as colour.
  */
-final class MachineCard extends VBox {
+public final class MachineCard extends VBox {
 
     private static final PseudoClass AVAILABLE = PseudoClass.getPseudoClass("available");
     private static final PseudoClass BUSY = PseudoClass.getPseudoClass("busy");
@@ -30,7 +30,7 @@ final class MachineCard extends VBox {
     private final ProgressBar progress = new ProgressBar(0);
     private final Label usage = new Label();
 
-    MachineCard(String machineName) {
+    public MachineCard(String machineName) {
         getStyleClass().add("machine-card");
         Label name = new Label(machineName);
         name.getStyleClass().add("machine-name");
@@ -52,7 +52,7 @@ final class MachineCard extends VBox {
      * @param offlineNote shown for an out-of-service machine (e.g. the owner's status)
      * @param elapsedMs   simulation time so far, for the busy percentage
      */
-    void show(MachineSnapshot machine, String offlineNote, long elapsedMs) {
+    public void show(MachineSnapshot machine, String offlineNote, long elapsedMs) {
         MachineStatus status = machine.status();
         pseudoClassStateChanged(AVAILABLE, status == MachineStatus.AVAILABLE);
         pseudoClassStateChanged(BUSY, status == MachineStatus.BUSY);

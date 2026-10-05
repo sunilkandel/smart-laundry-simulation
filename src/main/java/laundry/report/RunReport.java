@@ -1,4 +1,6 @@
-package laundry.service;
+package laundry.report;
+
+import laundry.service.LaundrySimulation;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;

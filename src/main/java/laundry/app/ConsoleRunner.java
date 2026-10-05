@@ -1,9 +1,17 @@
-package laundry;
+package laundry.app;
 
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 
 import laundry.config.SimulationConfig;
+import laundry.model.SimulationEvent;
 import laundry.model.StatisticsSnapshot;
+import laundry.report.ReportExporter;
+import laundry.report.RunReport;
 import laundry.service.LaundrySimulation;
 import laundry.util.TimeFormat;
 
@@ -11,8 +19,9 @@ import laundry.util.TimeFormat;
  * Runs the simulation without the GUI and prints every event to the console.
  *
  * <pre>
- *   java -cp target/classes laundry.ConsoleRunner            (normal day)
- *   java -cp target/classes laundry.ConsoleRunner congested  (bonus scenario)
+ *   java -cp target/classes laundry.app.ConsoleRunner                          (normal day)
+ *   java -cp target/classes laundry.app.ConsoleRunner congested                (bonus scenario)
+ *   java -cp target/classes laundry.app.ConsoleRunner congested --save-report  (also writes reports/...)
  * </pre>
  */
 public final class ConsoleRunner {
@@ -21,16 +30,23 @@ public final class ConsoleRunner {
     }
 
     public static void main(String[] args) throws InterruptedException {
-        boolean congested = args.length > 0 && args[0].equalsIgnoreCase("congested");
+        List<String> options = List.of(args);
+        boolean congested = options.contains("congested");
+        boolean saveReport = options.contains("--save-report");
         SimulationConfig config = congested ? SimulationConfig.congested() : SimulationConfig.standard();
 
         LaundrySimulation simulation = new LaundrySimulation(config);
         CountDownLatch finished = new CountDownLatch(1);
+        List<SimulationEvent> events = Collections.synchronizedList(new ArrayList<>());
         simulation.events().addListener(event -> System.out.println(event.toLogLine()));
+        simulation.events().addListener(events::add);
         // The report is printed by whichever thread ends the run. On Ctrl+C that is the shutdown hook,
         // and the JVM may halt as soon as the hook returns, before main could print anything.
         simulation.onFinished(phase -> {
             printReport(simulation);
+            if (saveReport) {
+                saveReport(simulation, events);
+            }
             finished.countDown();
         });
         // Ctrl+C stops the threads cleanly instead of killing them in the middle of a cycle.
@@ -43,6 +59,20 @@ public final class ConsoleRunner {
             Runtime.getRuntime().removeShutdownHook(shutdownHook);
         } catch (IllegalStateException shutdownInProgress) {
             // Ctrl+C: the hook is already running and has printed the report.
+        }
+    }
+
+    private static void saveReport(LaundrySimulation simulation, List<SimulationEvent> events) {
+        try {
+            Path file = ReportExporter.reportsDirectory()
+                    .resolve(ReportExporter.defaultFileName(simulation.config().scenario()));
+            List<SimulationEvent> copy;
+            synchronized (events) {
+                copy = List.copyOf(events);
+            }
+            System.out.println("Report saved to " + ReportExporter.write(file, RunReport.build(simulation, copy)));
+        } catch (IOException e) {
+            System.err.println("Could not save the report: " + e.getMessage());
         }
     }
 

@@ -8,3 +8,4 @@ target/
 nbproject/
 out/
 *.log
+reports/

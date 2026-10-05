@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.app;
 
 import javafx.application.Application;
 

@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.ui.view;
 
 import laundry.config.SimulationConfig;
 import laundry.model.CustomerSnapshot;
@@ -7,7 +7,7 @@ import laundry.model.CustomerSnapshot;
  * Maps a customer's real state to the stage colour and short text used across the UI
  * (flow strip, customer board, queue chips), so every view uses the same visual language.
  */
-enum CustomerStage {
+public enum CustomerStage {
     NOT_ARRIVED("absent", "Not arrived"),
     WAITING("waiting", "Queuing"),
     WASHING("washing", "Washing"),
@@ -26,15 +26,15 @@ enum CustomerStage {
     }
 
     /** CSS class, e.g. {@code stage-washing}. Each class has exactly one colour (see app.css). */
-    String styleClass() {
+    public String styleClass() {
         return "stage-" + styleClass;
     }
 
-    String label() {
+    public String label() {
         return label;
     }
 
-    static CustomerStage of(CustomerSnapshot customer) {
+    public static CustomerStage of(CustomerSnapshot customer) {
         return switch (customer.state()) {
             // Arriving lasts only an instant before the customer joins the washer queue.
             case ARRIVING, WAITING_FOR_WASHER, WAITING_FOR_DRYER, WAITING_FOR_PAYMENT -> WAITING;
@@ -48,7 +48,7 @@ enum CustomerStage {
     }
 
     /** Second line of a customer tile: where the customer is right now. */
-    static String whereabouts(CustomerSnapshot customer) {
+    public static String whereabouts(CustomerSnapshot customer) {
         return switch (customer.state()) {
             case ARRIVING, WAITING_FOR_WASHER -> "→ wash";
             case WAITING_FOR_DRYER -> "→ dry";
@@ -61,7 +61,7 @@ enum CustomerStage {
     }
 
     /** {@code Washer-04} becomes {@code Washer 4}; the owner's desk becomes {@code Owner}. */
-    static String shortMachineName(String machine) {
+    public static String shortMachineName(String machine) {
         if (machine == null) {
             return "";
         }
@@ -80,7 +80,7 @@ enum CustomerStage {
     }
 
     /** Tile-sized machine code: {@code Washer-03} becomes {@code W3}, the owner's desk {@code Owner}. */
-    static String machineCode(String machine) {
+    public static String machineCode(String machine) {
         if (machine == null) {
             return "";
         }
@@ -93,7 +93,7 @@ enum CustomerStage {
     }
 
     /** {@code Customer-07} becomes {@code C07} for compact chips and tiles. */
-    static String shortId(int number) {
+    public static String shortId(int number) {
         return String.format("C%02d", number);
     }
 }

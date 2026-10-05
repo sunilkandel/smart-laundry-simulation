@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.ui.view;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
@@ -17,7 +17,7 @@ import laundry.service.LaundrySimulation;
  * Required statistics shown prominently, with diagnostics underneath. Every number comes from
  * {@link StatisticsSnapshot}, which is built from the counters the customer threads update.
  */
-final class StatisticsPanel extends VBox {
+public final class StatisticsPanel extends VBox {
 
     private final Label title = new Label("Statistics");
     private final Label served = primaryValue();
@@ -36,7 +36,7 @@ final class StatisticsPanel extends VBox {
     private final Label waits = secondaryValue();
     private final Label verdict = new Label();
 
-    StatisticsPanel() {
+    public StatisticsPanel() {
         getStyleClass().add("stats-panel");
         title.getStyleClass().add("section-title");
 
@@ -86,7 +86,7 @@ final class StatisticsPanel extends VBox {
     }
 
     /** @param customersInside arrived customers that have not yet finished or been stopped */
-    void update(StatisticsSnapshot s, LaundrySimulation simulation, long customersInside) {
+    public void update(StatisticsSnapshot s, LaundrySimulation simulation, long customersInside) {
         served.setText(s.customersServed() + " / " + s.customerCount());
         average.setText(s.customersServed() == 0 ? "—" : String.format("%.1f s", s.averageTotalTimeMs() / 1000));
         maxWashers.setText(s.maxWashersInUse() + " / " + simulation.config().washerCount());
@@ -118,7 +118,7 @@ final class StatisticsPanel extends VBox {
         }
     }
 
-    void clear() {
+    public void clear() {
         title.setText("Statistics");
         for (Label label : new Label[] {served, average, maxWashers, maxDryers, arrived, inside, washerFailures,
                 kioskFailures, retries, maxPayment, longestQueues, owner, waits}) {

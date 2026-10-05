@@ -199,7 +199,7 @@ class LaundrySimulationTest {
     @Test
     void reportContainsRequiredStatisticsEveryMachineAndEveryCustomer() throws Exception {
         Run run = runToEnd(SimulationConfig.builder().timeScale(FAST).build());
-        String report = laundry.service.RunReport.build(run.simulation(), run.events());
+        String report = laundry.report.RunReport.build(run.simulation(), run.events());
         assertTrue(report.contains("Total customers served        : 50 / 50"));
         assertTrue(report.contains("Max concurrent washers in use"));
         for (String machine : List.of("Washer-06", "Dryer-04", "Kiosk-02")) {

@@ -18,8 +18,8 @@
         <javafx.version>21.0.6</javafx.version>
         <atlantafx.version>2.0.1</atlantafx.version>
         <junit.version>5.11.4</junit.version>
-        <app.mainClass>laundry.ui.LaundryApp</app.mainClass>
-        <app.launcherClass>laundry.ui.Launcher</app.launcherClass>
+        <app.mainClass>laundry.app.LaundryApp</app.mainClass>
+        <app.launcherClass>laundry.app.Launcher</app.launcherClass>
     </properties>
 
     <dependencies>

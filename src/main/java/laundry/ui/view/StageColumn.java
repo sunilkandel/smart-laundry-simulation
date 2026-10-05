@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.ui.view;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +20,7 @@ import laundry.util.TimeFormat;
  * on top, then its machines. The three columns share the width equally, and the machines in each
  * column stretch to fill its full height, so the dryer and kiosk columns leave no empty space.
  */
-final class StageColumn extends VBox {
+public final class StageColumn extends VBox {
 
     private static final double MIN_WIDTH = 240;
     private static final int MAX_CHIPS = 21;
@@ -33,7 +33,7 @@ final class StageColumn extends VBox {
     private final List<MachineCard> cardViews = new ArrayList<>();
     private final List<String> shownNames = new ArrayList<>();
 
-    StageColumn(int step, String title, String stageClass) {
+    public StageColumn(int step, String title, String stageClass) {
         getStyleClass().addAll("stage-column", stageClass);
         setMinWidth(MIN_WIDTH);
         setMaxWidth(Double.MAX_VALUE);
@@ -69,7 +69,7 @@ final class StageColumn extends VBox {
      * @param averageWaitMs average time customers have queued for this step so far
      * @param elapsedMs     simulation time so far (for each machine's busy percentage)
      */
-    void update(List<MachineSnapshot> machines, List<String> waitingIds, Function<MachineSnapshot, String> offlineNote,
+    public void update(List<MachineSnapshot> machines, List<String> waitingIds, Function<MachineSnapshot, String> offlineNote,
                 double averageWaitMs, long elapsedMs) {
         rebuildCardsIfMachinesChanged(machines);
         int busy = 0;
@@ -90,7 +90,7 @@ final class StageColumn extends VBox {
     }
 
     /** Optional banner under the machines (the owner's status in the congested scenario). */
-    void setNote(String text, boolean attention) {
+    public void setNote(String text, boolean attention) {
         boolean show = text != null && !text.isEmpty();
         note.setText(show ? text : "");
         note.setVisible(show);
@@ -98,7 +98,7 @@ final class StageColumn extends VBox {
         note.getStyleClass().setAll("label", "stage-note", attention ? "note-off" : "note-info");
     }
 
-    void clear() {
+    public void clear() {
         cards.getChildren().clear();
         cardViews.clear();
         shownNames.clear();

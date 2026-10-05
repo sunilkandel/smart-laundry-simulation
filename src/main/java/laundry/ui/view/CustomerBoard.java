@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.ui.view;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +21,7 @@ import laundry.model.CustomerSnapshot;
  * All customers in one compact grid (C01..C50), each tile coloured by where that customer is right
  * now. Clicking a tile selects the customer, whose full journey is then shown in the journey panel.
  */
-final class CustomerBoard extends VBox {
+public final class CustomerBoard extends VBox {
 
     private static final int COLUMNS = 10;
     private static final double TILE_WIDTH = 48;
@@ -37,7 +37,7 @@ final class CustomerBoard extends VBox {
     private record Tile(VBox box, Label where) {
     }
 
-    CustomerBoard() {
+    public CustomerBoard() {
         getStyleClass().add("customer-board");
         Label title = new Label("All customers");
         title.getStyleClass().add("panel-title");
@@ -54,11 +54,11 @@ final class CustomerBoard extends VBox {
         setCustomerCount(50);
     }
 
-    void setOnSelect(IntConsumer listener) {
+    public void setOnSelect(IntConsumer listener) {
         onSelect = listener;
     }
 
-    void setCustomerCount(int count) {
+    public void setCustomerCount(int count) {
         if (tiles.size() == count) {
             return;
         }
@@ -83,7 +83,7 @@ final class CustomerBoard extends VBox {
         clear();
     }
 
-    void select(int number) {
+    public void select(int number) {
         selected = number;
         for (int i = 0; i < tiles.size(); i++) {
             tiles.get(i).box().pseudoClassStateChanged(SELECTED, i + 1 == number);
@@ -91,11 +91,11 @@ final class CustomerBoard extends VBox {
         onSelect.accept(number);
     }
 
-    int selected() {
+    public int selected() {
         return selected;
     }
 
-    void update(List<CustomerSnapshot> customers) {
+    public void update(List<CustomerSnapshot> customers) {
         boolean[] arrived = new boolean[tiles.size()];
         for (CustomerSnapshot customer : customers) {
             int index = customer.number() - 1;
@@ -113,7 +113,7 @@ final class CustomerBoard extends VBox {
         summary.setText(customers.size() + " of " + tiles.size() + " arrived");
     }
 
-    void clear() {
+    public void clear() {
         for (Tile tile : tiles) {
             show(tile, CustomerStage.NOT_ARRIVED, "—");
         }

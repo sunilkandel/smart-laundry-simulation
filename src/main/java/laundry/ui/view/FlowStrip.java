@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.ui.view;
 
 import java.util.EnumMap;
 import java.util.List;
@@ -18,7 +18,7 @@ import laundry.model.CustomerState;
  * One-line summary of the whole customer journey: how many customers are at each step right now.
  * Counts come from the customers' real states, so they always add up to the customer total.
  */
-final class FlowStrip extends HBox {
+public final class FlowStrip extends HBox {
 
     private enum Step {
         NOT_ARRIVED("Not arrived yet", "stage-absent"),
@@ -44,7 +44,7 @@ final class FlowStrip extends HBox {
     private final Label stopped = new Label("0");
     private final VBox stoppedPill;
 
-    FlowStrip() {
+    public FlowStrip() {
         getStyleClass().add("flow-strip");
         setAlignment(Pos.CENTER_LEFT);
         boolean first = true;
@@ -66,7 +66,7 @@ final class FlowStrip extends HBox {
         clear(50);
     }
 
-    void update(List<CustomerSnapshot> customers, int customerCount, int washersInService, int dryersInService,
+    public void update(List<CustomerSnapshot> customers, int customerCount, int washersInService, int dryersInService,
                 int paymentPointsInService) {
         Map<Step, Integer> tally = new EnumMap<>(Step.class);
         for (Step step : Step.values()) {
@@ -97,7 +97,7 @@ final class FlowStrip extends HBox {
         stoppedPill.setManaged(stoppedCount > 0);
     }
 
-    void clear(int customerCount) {
+    public void clear(int customerCount) {
         counts.values().forEach(label -> label.setText("0"));
         counts.get(Step.NOT_ARRIVED).setText(String.valueOf(customerCount));
         retrying.setText("0");

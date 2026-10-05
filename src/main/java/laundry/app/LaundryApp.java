@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.app;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,6 +11,7 @@ import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
 import atlantafx.base.theme.PrimerLight;
+import laundry.ui.SimulationController;
 
 /** JavaFX entry point. Theme: AtlantaFX Primer Light, with a small app stylesheet layered on top. */
 public final class LaundryApp extends Application {

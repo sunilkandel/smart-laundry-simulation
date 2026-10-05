@@ -1,4 +1,4 @@
-package laundry.ui;
+package laundry.ui.view;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,13 +17,13 @@ import laundry.util.TimeFormat;
  * Step-by-step journey of the selected customer: every queue, machine, failure and retry with how
  * long it took, built from the customer's recorded history (not from the log text).
  */
-final class JourneyPanel extends VBox {
+public final class JourneyPanel extends VBox {
 
     private final Label title = new Label("Customer journey");
     private final Label summary = new Label();
     private final FlowPane steps = new FlowPane(4, 5);
 
-    JourneyPanel() {
+    public JourneyPanel() {
         getStyleClass().add("journey-panel");
         title.getStyleClass().add("panel-title");
         summary.getStyleClass().add("panel-meta");
@@ -40,7 +40,7 @@ final class JourneyPanel extends VBox {
      * @param journey         that customer's steps, oldest first
      * @param arrivalClockMs  simulation clock time the customer arrived
      */
-    void show(int number, List<JourneyStep> journey, long arrivalClockMs) {
+    public void show(int number, List<JourneyStep> journey, long arrivalClockMs) {
         if (number == 0) {
             clear();
             return;
@@ -86,7 +86,7 @@ final class JourneyPanel extends VBox {
                 TimeFormat.seconds(total), TimeFormat.seconds(waited), retries, retries == 1 ? "retry" : "retries"));
     }
 
-    void clear() {
+    public void clear() {
         title.setText("Customer journey");
         summary.setText("");
         steps.getChildren().setAll(note("Click any customer tile above to follow that customer's journey step by step."));
