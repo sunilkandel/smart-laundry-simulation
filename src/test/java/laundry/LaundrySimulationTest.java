@@ -196,6 +196,21 @@ class LaundrySimulationTest {
                 && stats.averagePaymentWaitMs() >= 0);
     }
 
+    @Test
+    void reportContainsRequiredStatisticsEveryMachineAndEveryCustomer() throws Exception {
+        Run run = runToEnd(SimulationConfig.builder().timeScale(FAST).build());
+        String report = laundry.service.RunReport.build(run.simulation(), run.events());
+        assertTrue(report.contains("Total customers served        : 50 / 50"));
+        assertTrue(report.contains("Max concurrent washers in use"));
+        for (String machine : List.of("Washer-06", "Dryer-04", "Kiosk-02")) {
+            assertTrue(report.contains(machine), "report misses " + machine);
+        }
+        for (int number = 1; number <= 50; number++) {
+            assertTrue(report.contains(String.format("Customer-%02d-Thread", number)));
+        }
+        assertTrue(report.contains("EVENT LOG (" + run.events().size() + " events)"));
+    }
+
     // TEST 11: a simulation cannot be started twice
     @Test
     void startingTwiceIsRejected() {
