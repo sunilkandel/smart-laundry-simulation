@@ -6,6 +6,8 @@ The program simulates a self-service laundromat with 6 washing machines, 4 dryer
 
 ![Running simulation](docs/screenshots/normal-running.png)
 
+*A normal run: customers move left to right through washing, drying and payment; the board on the right shows where all 50 customers are.*
+
 ## Contents
 
 - [Requirements](#requirements)
@@ -78,16 +80,24 @@ The packaged jar contains the JavaFX libraries for the operating system it was b
 | **Reset** | Clears the screen after a run has completed or been stopped. |
 | **Auto-scroll / Clear log** | Follow the newest log lines, or empty the log view. |
 
-The window has four areas:
+The window is laid out to follow a customer's journey from left to right, so someone watching the run can see where every customer is without reading the log:
 
 1. Header: scenario, run status (Idle, Running, Completed, Stopped) and the simulation clock.
-2. Laundry floor: one card per machine with its status badge (AVAILABLE, BUSY, FAILED, OFFLINE), the customer using it, a progress bar and the time left. Under each group is the live queue of waiting customers, longest wait first.
-3. Statistics and customer table: the four required statistics at the top, diagnostics below them, then one row per arrived customer showing thread name, state, resource and timings.
-4. Event log: each line shows wall-clock time, simulation time, the customer, the thread that did the work, and the event.
+2. Flow strip: how many customers are at each step right now, in journey order: not arrived yet, waiting for a washer, washing, waiting for a dryer, drying, waiting to pay, paying, left. A red counter on the right shows customers currently waiting to retry after a failure. The counts come from the customers' real states and always add up to 50.
+3. Three stage columns, each in its own colour: (1) Washing in blue, (2) Drying in apricot, (3) Payment in lilac. Each column has its own queue at the top (the customers waiting for that step, longest wait first) and its machines underneath. A machine card shows its status badge (AVAILABLE, BUSY, FAILED, OFFLINE), who is using it, the time left and a progress bar. A failed machine turns red and counts down until it is back. In the congested scenario the payment column also shows what the owner is doing.
+4. All customers: one tile for each of the 50 customers. Tiles are dashed until the customer arrives, yellow while queuing (with the queue they are in), solid blue/apricot/lilac while using a washer/dryer/payment point (with the machine number), red while waiting to retry after a failure, and green once they have left.
+5. Statistics: the four required statistics at the top, diagnostics below them.
+6. Bottom tabs: the event log (wall-clock time, simulation time, customer, the thread that did the work, and the event) and the customer table (thread name, state, resource and timings for every arrived customer).
+
+![Machine failure](docs/screenshots/machine-failure.png)
+
+*A kiosk failure in a normal run: Kiosk-01 is red and counting down to its reset, C11's tile shows it waiting to retry payment, and the flow strip counts one customer retrying.*
 
 ### Normal scenario
 
-Press **Start simulation**. Customers arrive every 0-3 seconds. A run takes about 1.5 minutes: the first test run took 1:36 and the second 1:23. When the last customer leaves, the panel switches to **Final statistics** and confirms that every machine is idle.
+Press **Start simulation**. Customers arrive every 0-3 seconds. A run takes about 1.5 minutes (test runs took 1:36, 1:23 and 1:32). When the last customer leaves, the panel switches to **Final statistics** and confirms that every machine is idle.
+
+![Completed run](docs/screenshots/normal-completed.png)
 
 ### Bonus: congested scenario
 
@@ -177,9 +187,9 @@ Times are measured with `System.nanoTime()`, a monotonic clock, from the moment 
 
 ### Failures and retries
 
-Each wash has a 5% chance of failing. The failure happens at a random point between 10% and 90% of the cycle, and the wash is not counted. The customer releases the washer straight away rather than holding it while they wait. The washer shows FAILED and stays out of use for a 2 s reset, while the customer waits 1 s and queues again for any washer.
+Each wash has a 5% chance of failing. The failure happens at a random point between 10% and 90% of the cycle, and the wash is not counted. The customer releases the washer straight away rather than holding it while they wait. The washer shows FAILED and stays out of use for a 6 s reset, while the customer waits 3 s and then queues again for any washer.
 
-Each payment has a 5% chance of a kiosk failure. The payment is not counted, and the kiosk is released and resets for 1.5 s. The customer waits 2 s, as the brief requires, then tries again. A customer counts as served only after a successful payment.
+Each payment has a 5% chance of a kiosk failure. The payment is not counted, and the kiosk is released and resets for 5 s. The customer waits 2 s, as the brief requires, then tries again. A customer counts as served only after a successful payment.
 
 Every machine is released in a `finally` block, so it comes back on every path: success, failure or interruption.
 
@@ -218,8 +228,8 @@ The brief leaves these points open. Each choice is a named value in `SimulationC
 
 1. The first customer also arrives after a random 0-3 s gap.
 2. A washer fails at a random point between 10% and 90% of the cycle. The wash restarts from the beginning on a new attempt, with a new random duration.
-3. A failed washer is out of use for 2 s while it resets, and the customer waits 1 s before queuing again. They rejoin the back of the queue and get no priority.
-4. A failed kiosk resets for 1.5 s, and the customer retries after 2 s (from the brief).
+3. A failed washer is out of use for 6 s while it resets, and the customer waits 3 s before queuing again. They rejoin the back of the queue and get no priority. The brief gives no repair time; these values were chosen so a failure stays visible long enough to notice while watching the run.
+4. A failed kiosk is out of use for 5 s while it reboots, and the customer retries after 2 s (from the brief), using the other kiosk if it is free.
 5. Dryers do not fail, because the brief only mentions washer and kiosk failures.
 6. In the congested scenario, customers keep arriving and washing even though nobody can pay. The owner arrives 3 s after the call and serves payments at a desk that does not fail.
 7. "Payment queue" means customers waiting for a payment point, not those already paying.
@@ -257,6 +267,7 @@ A code review of the finished source found two bugs, both fixed and retested. A 
 |-----|----------|--------|----------|-------------|------------|-----------------|----------------|----------------------|
 | Console, normal | 1:36.0 | 50 / 50 | 10.71 s | 6 / 6 | 4 / 4 | 3 | 1 | yes |
 | GUI, normal | 1:22.8 | 50 / 50 | 11.3 s | 6 / 6 | 4 / 4 | 3 | 2 | yes |
+| GUI, normal (final layout) | 1:32.1 | 50 / 50 | 11.9 s | 6 / 6 | 4 / 4 | 1 | 3 | yes |
 | GUI, congested | 2:10.6 | 50 / 50 | 59.0 s | 6 / 6 | 4 / 4 | 2 | 0 (kiosks offline) | yes |
 
 In the congested GUI run, `Customer-30-Thread` called the owner at 00:51.5 when 30 customers were queued. The desk opened at 00:54.5.
@@ -336,8 +347,9 @@ smart-laundry-simulation/
     │   ├── model/       Customer, states, events, snapshots
     │   ├── concurrency/ MachinePool, CustomerTask, OwnerTask
     │   ├── service/     LaundrySimulation, StatisticsService, EventLog
-    │   ├── ui/          LaundryApp, Launcher, SimulationController, MachineCard,
-    │   │                MachineSection, StatisticsPanel, CustomerTable, EventLogPanel
+    │   ├── ui/          LaundryApp, Launcher, SimulationController, FlowStrip, StageColumn,
+    │   │                MachineCard, CustomerBoard, CustomerStage, StatisticsPanel,
+    │   │                CustomerTable, EventLogPanel
     │   └── util/        TimeFormat
     ├── main/resources/  styles/app.css, fonts/ (Inter + licence)
     └── test/java/laundry/  MachinePoolTest, LaundrySimulationTest
