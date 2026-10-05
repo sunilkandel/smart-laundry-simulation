@@ -26,5 +26,8 @@ public record StatisticsSnapshot(
         int maxWasherQueue,
         int maxDryerQueue,
         int maxPaymentQueue,
+        double averageWasherWaitMs,
+        double averageDryerWaitMs,
+        double averagePaymentWaitMs,
         long elapsedMs) {
 }

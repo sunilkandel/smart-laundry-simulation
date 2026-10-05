@@ -2,6 +2,8 @@ package laundry.service;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+import laundry.model.MachineType;
+
 /**
  * Shared counters updated by all customer threads.
  *
@@ -29,6 +31,12 @@ public final class StatisticsService {
     private int served;              // guarded by servedLock
     private long totalServiceNanos;  // guarded by servedLock
 
+    // Queue waits per machine type (index = MachineType.ordinal()). Count and total must match, so
+    // like the served pair they are updated and read together under one lock.
+    private final Object waitLock = new Object();
+    private final int[] waitCounts = new int[MachineType.values().length];      // guarded by waitLock
+    private final long[] waitNanos = new long[MachineType.values().length];     // guarded by waitLock
+
     public void recordArrival() {
         arrived.incrementAndGet();
     }
@@ -38,6 +46,21 @@ public final class StatisticsService {
         synchronized (servedLock) {
             served++;
             totalServiceNanos += totalNanos;
+        }
+    }
+
+    /** Time one customer spent queuing for a machine of this type (recorded for every attempt). */
+    public void recordWait(MachineType type, long nanos) {
+        synchronized (waitLock) {
+            waitCounts[type.ordinal()]++;
+            waitNanos[type.ordinal()] += nanos;
+        }
+    }
+
+    public double averageWaitMillis(MachineType type) {
+        synchronized (waitLock) {
+            int count = waitCounts[type.ordinal()];
+            return count == 0 ? 0 : waitNanos[type.ordinal()] / 1_000_000.0 / count;
         }
     }
 

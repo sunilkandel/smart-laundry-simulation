@@ -19,6 +19,7 @@ import laundry.config.SimulationConfig;
 import laundry.model.Customer;
 import laundry.model.CustomerSnapshot;
 import laundry.model.EventType;
+import laundry.model.JourneyStep;
 import laundry.model.MachineSnapshot;
 import laundry.model.MachineType;
 import laundry.model.OwnerStatus;
@@ -282,6 +283,21 @@ public final class LaundrySimulation {
         return result;
     }
 
+    /** Full journey of one customer (1-based number), or an empty list if they have not arrived. */
+    public List<JourneyStep> journey(int customerNumber) {
+        for (Customer customer : customers) {
+            if (customer.number() == customerNumber) {
+                return customer.journey();
+            }
+        }
+        return List.of();
+    }
+
+    /** Converts a System.nanoTime() value into the simulation clock (ms since Start). */
+    public long simulationMillisAt(long nanos) {
+        return startNanos == 0 ? 0 : (nanos - startNanos) / 1_000_000;
+    }
+
     public OwnerStatus ownerStatus() {
         return owner == null ? OwnerStatus.NOT_NEEDED : owner.status();
     }
@@ -314,6 +330,8 @@ public final class LaundrySimulation {
                 washers.busyCount(), dryers.busyCount(), payments.busyCount(),
                 washers.waitingCount(), dryers.waitingCount(), payments.waitingCount(),
                 washers.peakWaiting(), dryers.peakWaiting(), payments.peakWaiting(),
+                stats.averageWaitMillis(MachineType.WASHER), stats.averageWaitMillis(MachineType.DRYER),
+                stats.averageWaitMillis(MachineType.PAYMENT),
                 elapsedMillis());
     }
 

@@ -45,6 +45,9 @@ public final class MachinePool {
         private String lastCustomerId;
         private long timerStartNanos;
         private long timerLengthNanos;
+        private int completedCycles;
+        private int failures;
+        private long busyNanos;   // finished cycles only; the running cycle is added in snapshot()
 
         private Machine(String name) {
             this.name = name;
@@ -140,6 +143,8 @@ public final class MachinePool {
         lock.lock();
         try {
             requireOccupant(machine, customer);
+            machine.busyNanos += System.nanoTime() - machine.timerStartNanos;
+            machine.completedCycles++;
             machine.status = MachineStatus.AVAILABLE;
             machine.occupant = null;
             machine.lastCustomerId = customer.id();
@@ -160,6 +165,8 @@ public final class MachinePool {
         lock.lock();
         try {
             requireOccupant(machine, customer);
+            machine.busyNanos += System.nanoTime() - machine.timerStartNanos;
+            machine.failures++;
             machine.status = MachineStatus.FAILED;
             machine.occupant = null;
             machine.lastCustomerId = customer.id();
@@ -249,7 +256,9 @@ public final class MachinePool {
                     case FAILED -> m.lastCustomerId;
                     default -> null;
                 };
-                result.add(new MachineSnapshot(m.name, type, m.status, customerId, progress, remainingMs));
+                long busyNanos = m.busyNanos + (m.status == MachineStatus.BUSY ? elapsed : 0);
+                result.add(new MachineSnapshot(m.name, type, m.status, customerId, progress, remainingMs,
+                        m.completedCycles, m.failures, busyNanos / 1_000_000));
             }
             return result;
         } finally {

@@ -133,7 +133,9 @@ public final class CustomerTask implements Runnable {
                 + (ahead > 0 ? " (" + ahead + " already queued)" : ""));
 
         long cycleMs = duration.pick();
+        long queuedAt = System.nanoTime();
         Machine machine = pool.acquire(customer, config.realNanos(cycleMs));
+        stats.recordWait(pool.type(), System.nanoTime() - queuedAt);
         boolean failed = false;
         try {
             customer.moveTo(usingState, machine.name());

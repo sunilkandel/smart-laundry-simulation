@@ -24,6 +24,7 @@ import laundry.config.SimulationConfig;
 import laundry.model.CustomerSnapshot;
 import laundry.model.CustomerState;
 import laundry.model.EventType;
+import laundry.model.JourneyStep;
 import laundry.model.MachineSnapshot;
 import laundry.model.MachineType;
 import laundry.model.SimulationEvent;
@@ -126,6 +127,7 @@ class LaundrySimulationTest {
         assertEquals(4, stats.maxDryersInUse(), "all 4 dryers should have been busy at once");
         assertEquals(2, stats.maxPaymentPointsInUse(), "both kiosks should have been busy at once");
         assertTrue(stats.maxWasherQueue() >= 40, "customers should have queued for washers");
+        assertTrue(stats.averageWasherWaitMs() > 0, "everyone arrived at once, so washer waits must be > 0");
         assertEquals(50, stats.customersServed());
         assertNoMachineSharedOrUsedWhileFailed(run.events());
     }
@@ -155,6 +157,43 @@ class LaundrySimulationTest {
         assertEquals(0, stats.unexpectedErrors());
         assertTrue(run.simulation().allResourcesIdle(), "a failed machine never came back");
         assertNoMachineSharedOrUsedWhileFailed(run.events());
+    }
+
+    // Per-machine counters, customer journeys and queue waits agree with the run's own statistics and log
+    @Test
+    void machineCountersJourneysAndWaitTimesMatchTheRun() throws Exception {
+        Run run = runToEnd(SimulationConfig.builder().timeScale(FAST)
+                .washerFailureChance(0.3).kioskFailureChance(0.3).build());
+        LaundrySimulation sim = run.simulation();
+        StatisticsSnapshot stats = run.stats();
+
+        List<MachineSnapshot> washers = sim.machines(MachineType.WASHER);
+        List<MachineSnapshot> kiosks = sim.machines(MachineType.PAYMENT);
+        assertEquals(50, washers.stream().mapToInt(MachineSnapshot::completedCycles).sum());
+        assertEquals(50, sim.machines(MachineType.DRYER).stream().mapToInt(MachineSnapshot::completedCycles).sum());
+        assertEquals(50, kiosks.stream().mapToInt(MachineSnapshot::completedCycles).sum());
+        assertEquals(stats.washerFailures(), washers.stream().mapToInt(MachineSnapshot::failures).sum());
+        assertEquals(stats.paymentFailures(), kiosks.stream().mapToInt(MachineSnapshot::failures).sum());
+        assertTrue(washers.stream().allMatch(m -> m.busyMs() <= stats.elapsedMs()));
+
+        for (int number = 1; number <= 50; number++) {
+            String id = String.format("Customer-%02d", number);
+            List<JourneyStep> journey = sim.journey(number);
+            JourneyStep last = journey.get(journey.size() - 1);
+            assertEquals(CustomerState.COMPLETED, last.state(), id + " did not finish");
+            assertTrue(!last.ongoing());
+            List<CustomerState> order = journey.stream().map(JourneyStep::state)
+                    .filter(st -> st == CustomerState.WASHING || st == CustomerState.DRYING
+                            || st == CustomerState.PAYING).distinct().toList();
+            assertEquals(List.of(CustomerState.WASHING, CustomerState.DRYING, CustomerState.PAYING), order,
+                    id + " visited the stages out of order");
+            long washerFailureSteps = journey.stream().filter(st -> st.state() == CustomerState.WASHER_FAILURE).count();
+            assertEquals(run.count(e -> e.subject().equals(id) && e.type() == EventType.FAILURE && isWasher(e)),
+                    washerFailureSteps, id + " journey disagrees with the log");
+        }
+
+        assertTrue(stats.averageWasherWaitMs() >= 0 && stats.averageDryerWaitMs() >= 0
+                && stats.averagePaymentWaitMs() >= 0);
     }
 
     // TEST 11: a simulation cannot be started twice
