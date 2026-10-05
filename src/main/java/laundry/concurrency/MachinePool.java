@@ -258,7 +258,7 @@ public final class MachinePool {
                 };
                 long busyNanos = m.busyNanos + (m.status == MachineStatus.BUSY ? elapsed : 0);
                 result.add(new MachineSnapshot(m.name, type, m.status, customerId, progress, remainingMs,
-                        m.completedCycles, m.failures, busyNanos / 1_000_000));
+                        m.completedCycles, m.failures, busyNanos / 1_000_000, m.lastCustomerId));
             }
             return result;
         } finally {

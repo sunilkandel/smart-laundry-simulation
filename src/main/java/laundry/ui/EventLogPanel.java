@@ -5,6 +5,7 @@ import java.util.List;
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
 import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -12,6 +13,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -30,9 +32,14 @@ final class EventLogPanel extends VBox {
     private static final DateTimeFormatter WALL_CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private final ObservableList<SimulationEvent> lines = FXCollections.observableArrayList();
-    private final ListView<SimulationEvent> list = new ListView<>(lines);
+    private final FilteredList<SimulationEvent> visible = new FilteredList<>(lines);
+    private final ListView<SimulationEvent> list = new ListView<>(visible);
     private final Label count = new Label();
     private final ToggleButton follow = new ToggleButton("Auto-scroll");
+    private final ToggleButton showAll = new ToggleButton("All events");
+    private final ToggleButton showFailures = new ToggleButton("Failures only");
+    private final ToggleButton showCustomer = new ToggleButton("Selected customer");
+    private String selectedCustomer;
 
     EventLogPanel() {
         getStyleClass().add("log-panel");
@@ -46,9 +53,26 @@ final class EventLogPanel extends VBox {
         clear.getStyleClass().addAll(Styles.SMALL, Styles.FLAT);
         clear.setOnAction(e -> clear());
 
+        ToggleGroup filter = new ToggleGroup();
+        for (ToggleButton button : List.of(showAll, showFailures, showCustomer)) {
+            button.setToggleGroup(filter);
+            button.getStyleClass().add(Styles.SMALL);
+        }
+        showAll.getStyleClass().add(Styles.LEFT_PILL);
+        showFailures.getStyleClass().add(Styles.CENTER_PILL);
+        showCustomer.getStyleClass().add(Styles.RIGHT_PILL);
+        showAll.setSelected(true);
+        filter.selectedToggleProperty().addListener((obs, old, now) -> {
+            if (now == null) {
+                old.setSelected(true);   // keep exactly one filter selected
+            }
+            applyFilter();
+        });
+        HBox filters = new HBox(0, showAll, showFailures, showCustomer);
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox header = new HBox(10, count, columns, spacer, follow, clear);
+        HBox header = new HBox(10, filters, count, columns, spacer, follow, clear);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("log-header");
 
@@ -68,10 +92,34 @@ final class EventLogPanel extends VBox {
         if (lines.size() > MAX_LINES) {
             lines.remove(0, lines.size() - MAX_LINES);
         }
-        if (follow.isSelected()) {
-            list.scrollTo(lines.size() - 1);
-        }
+        scrollToEnd();
         updateCount();
+    }
+
+    /** Customer used by the "Selected customer" filter, e.g. {@code Customer-07}. */
+    void setSelectedCustomer(String customerId) {
+        selectedCustomer = customerId;
+        applyFilter();
+    }
+
+    private void applyFilter() {
+        if (showFailures.isSelected()) {
+            visible.setPredicate(e -> e.type() == EventType.FAILURE || e.type() == EventType.RETRY
+                    || e.type() == EventType.MACHINE_RESET || e.type() == EventType.ERROR);
+        } else if (showCustomer.isSelected()) {
+            String id = selectedCustomer;
+            visible.setPredicate(e -> id != null && id.equals(e.subject()));
+        } else {
+            visible.setPredicate(null);
+        }
+        scrollToEnd();
+        updateCount();
+    }
+
+    private void scrollToEnd() {
+        if (follow.isSelected() && !visible.isEmpty()) {
+            list.scrollTo(visible.size() - 1);
+        }
     }
 
     void clear() {
@@ -80,7 +128,7 @@ final class EventLogPanel extends VBox {
     }
 
     private void updateCount() {
-        count.setText(lines.size() + " shown");
+        count.setText(visible.size() + " of " + lines.size() + " shown");
     }
 
     private static final class EventCell extends ListCell<SimulationEvent> {

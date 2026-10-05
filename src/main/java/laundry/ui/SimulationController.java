@@ -1,9 +1,17 @@
 package laundry.ui;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -23,18 +31,21 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
-import atlantafx.base.theme.Styles;
 import laundry.config.SimulationConfig;
 import laundry.model.CustomerSnapshot;
 import laundry.model.CustomerState;
+import laundry.model.JourneyStep;
 import laundry.model.MachineSnapshot;
 import laundry.model.MachineStatus;
 import laundry.model.MachineType;
 import laundry.model.OwnerStatus;
 import laundry.model.SimulationEvent;
+import laundry.model.StatisticsSnapshot;
 import laundry.service.LaundrySimulation;
+import laundry.service.RunReport;
 import laundry.util.TimeFormat;
 
 /**
@@ -48,16 +59,19 @@ import laundry.util.TimeFormat;
  * Ten times a second the FX thread empties the queue and reads thread-safe snapshots
  * of machines, customers and statistics. Polling at a fixed rate keeps the screen identical to the
  * real state without flooding the FX thread with a runLater call for each of the hundreds of
- * events per run. Nothing on the FX thread sleeps, joins or waits for a machine, so the window
- * stays responsive.
+ * events per run. Nothing on the FX thread sleeps, joins, waits for a machine or writes files, so
+ * the window stays responsive.
  */
 final class SimulationController {
 
+    private static final Logger LOGGER = Logger.getLogger(SimulationController.class.getName());
     private static final Duration REFRESH_INTERVAL = Duration.millis(100);
+    private static final double SIDE_WIDTH = 540;
 
     // UI state below is only touched on the FX Application Thread.
     private LaundrySimulation simulation;
     private boolean stopRequested;
+    private final List<SimulationEvent> runEvents = new ArrayList<>();   // full log of the run, for the report
 
     private final ConcurrentLinkedQueue<SimulationEvent> pendingEvents = new ConcurrentLinkedQueue<>();
     private final Timeline refresher = new Timeline(new KeyFrame(REFRESH_INTERVAL, e -> refresh()));
@@ -65,52 +79,64 @@ final class SimulationController {
     private final Label scenario = new Label("No simulation running");
     private final Label status = new Label();
     private final Label clock = new Label("00:00.0");
+    private final Label message = new Label();
     private final Button startNormal = new Button("Start simulation");
     private final Button startCongested = new Button("Run congested scenario");
     private final Button stop = new Button("Stop");
     private final Button reset = new Button("Reset");
+    private final Button export = new Button("Export report");
 
     private final FlowStrip flowStrip = new FlowStrip();
-    private final StageColumn washers = new StageColumn(1, "Washing", "stage-washing");
-    private final StageColumn dryers = new StageColumn(2, "Drying", "stage-drying");
-    private final StageColumn payment = new StageColumn(3, "Payment", "stage-paying");
+    private final StageColumn washers = new StageColumn(1, "Washing", CustomerStage.WASHING.styleClass());
+    private final StageColumn dryers = new StageColumn(2, "Drying", CustomerStage.DRYING.styleClass());
+    private final StageColumn payment = new StageColumn(3, "Payment", CustomerStage.PAYING.styleClass());
     private final CustomerBoard board = new CustomerBoard();
+    private final JourneyPanel journey = new JourneyPanel();
     private final StatisticsPanel statistics = new StatisticsPanel();
     private final CustomerTable customerTable = new CustomerTable();
     private final EventLogPanel eventLog = new EventLogPanel();
+    private BorderPane root;
 
     SimulationController() {
         refresher.setCycleCount(Timeline.INDEFINITE);
-        startNormal.getStyleClass().add(Styles.ACCENT);
-        stop.getStyleClass().add(Styles.DANGER);
+        startNormal.getStyleClass().add("button-live");
+        stop.getStyleClass().add("button-off");
         startNormal.setOnAction(e -> start(SimulationConfig.standard()));
         startCongested.setOnAction(e -> start(SimulationConfig.congested()));
         stop.setOnAction(e -> requestStop());
         reset.setOnAction(e -> reset());
+        export.setOnAction(e -> exportReport());
+        board.setOnSelect(this::onCustomerSelected);
+        message.getStyleClass().add("header-message");
         showStatus("Idle", "idle");
         updateControls();
         showIdleFloor();
     }
 
     /**
-     * Layout, read left to right in the order a customer moves:
-     * flow summary on top, then the three stages (each with its own queue and machines) side by side,
-     * the board of all customers and the statistics on the right, and the log/table tabs at the bottom.
+     * Layout, read left to right in the order a customer moves: the flow summary on top, the three
+     * stages (each with its own queue and machines) sharing the main width, a compact side panel
+     * with the board of all customers, the selected customer's journey and the statistics, and
+     * the log/table tabs at the bottom.
      */
     Parent buildView() {
-        BorderPane root = new BorderPane();
+        root = new BorderPane();
         root.getStyleClass().add("app-root");
         root.setTop(new VBox(buildHeader(), flowStrip));
 
         HBox stages = new HBox(0, washers, arrow(), dryers, arrow(), payment);
         stages.getStyleClass().add("stages");
-        stages.setMinWidth(Region.USE_PREF_SIZE);
+        stages.setAlignment(Pos.CENTER_LEFT);   // arrows sit at mid-height between the columns
+        HBox.setHgrow(stages, Priority.ALWAYS);
 
-        VBox side = new VBox(12, board, statistics);
+        VBox side = new VBox(10, board, journey, statistics);
         side.getStyleClass().add("side");
-        HBox.setHgrow(side, Priority.ALWAYS);
+        // A fixed, compact side panel: the stages take all the remaining width.
+        side.setMinWidth(SIDE_WIDTH);
+        side.setPrefWidth(SIDE_WIDTH);
+        side.setMaxWidth(SIDE_WIDTH);
 
-        HBox work = new HBox(16, stages, side);
+        HBox work = new HBox(14, stages, side);
         work.getStyleClass().add("work-area");
         ScrollPane workScroll = new ScrollPane(work);
         workScroll.setFitToWidth(true);
@@ -124,21 +150,15 @@ final class SimulationController {
 
         SplitPane main = new SplitPane(workScroll, bottom);
         main.setOrientation(Orientation.VERTICAL);
-        main.setDividerPositions(0.74);
+        main.setDividerPositions(0.8);
         root.setCenter(main);
         return root;
-    }
-
-    private static Label arrow() {
-        Label arrow = new Label("›");
-        arrow.getStyleClass().add("stage-arrow");
-        return arrow;
     }
 
     private Parent buildHeader() {
         Label title = new Label("Smart Laundry Facility");
         title.getStyleClass().add("app-title");
-        Label subtitle = new Label("6 washers · 4 dryers · 2 payment kiosks · 50 customers");
+        Label subtitle = new Label("6 washers · 4 dryers · 2 kiosks · 50 customers");
         subtitle.getStyleClass().add("app-subtitle");
         VBox titles = new VBox(1, title, subtitle);
 
@@ -146,15 +166,16 @@ final class SimulationController {
         clock.getStyleClass().add("clock");
         Label clockCaption = new Label("Elapsed");
         clockCaption.getStyleClass().add("header-meta");
-        HBox runInfo = new HBox(10, scenario, status, clockCaption, clock);
+        HBox runInfo = new HBox(10, scenario, status, clockCaption, clock, message);
         runInfo.setAlignment(Pos.CENTER_LEFT);
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox buttons = new HBox(8, startNormal, startCongested, stop, reset);
+        HBox buttons = new HBox(8, startNormal, startCongested, stop, reset, export);
         buttons.setAlignment(Pos.CENTER_RIGHT);
         // Status, clock and buttons keep their full size; only the scenario name may shorten.
-        for (Region fixed : List.of(status, clock, clockCaption, buttons, startNormal, startCongested, stop, reset)) {
+        for (Region fixed : List.of(status, clock, clockCaption, buttons, startNormal, startCongested, stop, reset,
+                export)) {
             fixed.setMinWidth(Region.USE_PREF_SIZE);
         }
 
@@ -162,6 +183,12 @@ final class SimulationController {
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("app-header");
         return header;
+    }
+
+    private static Label arrow() {
+        Label arrow = new Label("›");
+        arrow.getStyleClass().add("stage-arrow");
+        return arrow;
     }
 
     // --- lifecycle (FX thread) ---
@@ -227,6 +254,38 @@ final class SimulationController {
         updateControls();
     }
 
+    /** Writes the run report to a text file chosen by the user; the write happens off the FX thread. */
+    private void exportReport() {
+        LaundrySimulation finished = simulation;
+        if (finished == null || finished.phase() == LaundrySimulation.Phase.RUNNING) {
+            return;
+        }
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Export run report");
+        chooser.setInitialFileName("laundry-report-"
+                + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".txt");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Text files", "*.txt"));
+        File file = chooser.showSaveDialog(root.getScene().getWindow());
+        if (file == null) {
+            return;
+        }
+        String report = RunReport.build(finished, List.copyOf(runEvents));
+        Thread writer = new Thread(() -> {
+            String result;
+            try {
+                Files.writeString(file.toPath(), report, StandardCharsets.UTF_8);
+                result = "Report saved to " + file.getName();
+            } catch (IOException e) {
+                LOGGER.log(Level.WARNING, "Could not write report", e);
+                result = "Could not save report: " + e.getMessage();
+            }
+            String text = result;
+            Platform.runLater(() -> message.setText(text));
+        }, "Report-Writer");
+        writer.setDaemon(true);
+        writer.start();
+    }
+
     /** Called when the window closes; blocking here is acceptable because the app is exiting. */
     void shutdown() {
         refresher.stop();
@@ -246,29 +305,53 @@ final class SimulationController {
         for (SimulationEvent event; (event = pendingEvents.poll()) != null; ) {
             batch.add(event);
         }
+        runEvents.addAll(batch);
         eventLog.append(batch);
 
         List<CustomerSnapshot> customers = sim.customers();
-        renderFloor(sim, customers);
+        StatisticsSnapshot stats = sim.statistics();
+        renderFloor(sim, customers, stats);
         board.update(customers);
+        showJourney(sim);
         long inside = customers.stream().filter(c -> !c.state().isTerminal()).count();
-        statistics.update(sim.statistics(), sim, inside);
+        statistics.update(stats, sim, inside);
         customerTable.update(customers);
         clock.setText(TimeFormat.shortClock(sim.elapsedMillis()));
     }
 
-    private void renderFloor(LaundrySimulation sim, List<CustomerSnapshot> customers) {
+    private void renderFloor(LaundrySimulation sim, List<CustomerSnapshot> customers, StatisticsSnapshot stats) {
         OwnerStatus owner = sim.ownerStatus();
+        long elapsed = sim.elapsedMillis();
         List<MachineSnapshot> washerStates = sim.machines(MachineType.WASHER);
         List<MachineSnapshot> dryerStates = sim.machines(MachineType.DRYER);
         List<MachineSnapshot> paymentStates = sim.machines(MachineType.PAYMENT);
-        washers.update(washerStates, waiting(customers, CustomerState.WAITING_FOR_WASHER), m -> "Out of service");
-        dryers.update(dryerStates, waiting(customers, CustomerState.WAITING_FOR_DRYER), m -> "Out of service");
+        washers.update(washerStates, waiting(customers, CustomerState.WAITING_FOR_WASHER), m -> "Out of service",
+                stats.averageWasherWaitMs(), elapsed);
+        dryers.update(dryerStates, waiting(customers, CustomerState.WAITING_FOR_DRYER), m -> "Out of service",
+                stats.averageDryerWaitMs(), elapsed);
         payment.update(paymentStates, waiting(customers, CustomerState.WAITING_FOR_PAYMENT),
-                m -> offlinePaymentNote(m, owner));
-        payment.setNote(ownerNote(sim, owner));
+                m -> offlinePaymentNote(m, owner), stats.averagePaymentWaitMs(), elapsed);
+        payment.setNote(ownerNote(sim, owner), owner == OwnerStatus.NOT_CALLED || owner == OwnerStatus.ON_THE_WAY);
         flowStrip.update(customers, sim.config().customerCount(), inService(washerStates), inService(dryerStates),
                 inService(paymentStates));
+    }
+
+    private void onCustomerSelected(int number) {
+        eventLog.setSelectedCustomer(String.format("Customer-%02d", number));
+        if (simulation != null) {
+            showJourney(simulation);
+        }
+    }
+
+    private void showJourney(LaundrySimulation sim) {
+        int number = board.selected();
+        if (number == 0) {
+            journey.clear();
+            return;
+        }
+        List<JourneyStep> steps = sim.journey(number);
+        long arrivedAt = steps.isEmpty() ? 0 : sim.simulationMillisAt(steps.get(0).startNanos());
+        journey.show(number, steps, arrivedAt);
     }
 
     private static int inService(List<MachineSnapshot> machines) {
@@ -278,7 +361,7 @@ final class SimulationController {
     private static String ownerNote(LaundrySimulation sim, OwnerStatus owner) {
         return switch (owner) {
             case NOT_NEEDED -> null;
-            case NOT_CALLED -> "Both kiosks are broken today. The owner will be called when "
+            case NOT_CALLED -> "Both kiosks are off today. The owner will be called when "
                     + sim.config().ownerCallQueueLength() + " customers are waiting to pay.";
             case ON_THE_WAY -> "Owner called at " + sim.ownerCalledAtQueueLength()
                     + " waiting and is on the way.";
@@ -289,12 +372,13 @@ final class SimulationController {
 
     /** Before a run, show the empty laundry. A simulation that is never started creates no threads. */
     private void showIdleFloor() {
-        renderFloor(new LaundrySimulation(SimulationConfig.standard()), List.of());
+        LaundrySimulation preview = new LaundrySimulation(SimulationConfig.standard());
+        renderFloor(preview, List.of(), preview.statistics());
     }
 
     private static String offlinePaymentNote(MachineSnapshot machine, OwnerStatus owner) {
         if (!SimulationConfig.OWNER_COUNTER.equals(machine.name())) {
-            return "Broken for the day";
+            return "Off for the day";
         }
         return switch (owner) {
             case NOT_CALLED -> "Opens when the owner arrives";
@@ -314,10 +398,16 @@ final class SimulationController {
 
     private void clearViews() {
         pendingEvents.clear();
+        runEvents.clear();
+        message.setText("");
         washers.clear();
         dryers.clear();
         payment.clear();
         board.clear();
+        journey.clear();
+        if (board.selected() != 0) {
+            board.select(board.selected());   // keep the selection; its journey refills as the run goes
+        }
         flowStrip.clear(SimulationConfig.standard().customerCount());
         statistics.clear();
         customerTable.clear();
@@ -335,5 +425,6 @@ final class SimulationController {
         startCongested.setDisable(running);
         stop.setDisable(!running || stopRequested);
         reset.setDisable(running || simulation == null);
+        export.setDisable(running || simulation == null);
     }
 }

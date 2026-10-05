@@ -9,6 +9,7 @@ package laundry.model;
  * @param completedCycles cycles this machine finished normally
  * @param failures        cycles that ended because this machine failed
  * @param busyMs          total time a customer has been using this machine, including the current cycle
+ * @param lastCustomerId  the customer who used it most recently before now, or null
  */
 public record MachineSnapshot(
         String name,
@@ -19,5 +20,6 @@ public record MachineSnapshot(
         long remainingMs,
         int completedCycles,
         int failures,
-        long busyMs) {
+        long busyMs,
+        String lastCustomerId) {
 }

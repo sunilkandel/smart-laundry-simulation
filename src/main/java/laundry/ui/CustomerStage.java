@@ -8,15 +8,14 @@ import laundry.model.CustomerSnapshot;
  * (flow strip, customer board, queue chips), so every view uses the same visual language.
  */
 enum CustomerStage {
-    NOT_ARRIVED("not-arrived", "Not arrived"),
-    ARRIVING("arriving", "Arriving"),
-    WAITING("waiting", "Waiting"),
+    NOT_ARRIVED("absent", "Not arrived"),
+    WAITING("waiting", "Queuing"),
     WASHING("washing", "Washing"),
     DRYING("drying", "Drying"),
     PAYING("paying", "Paying"),
-    RETRYING("failure", "Failed, retrying"),
-    LEFT("done", "Left"),
-    STOPPED("stopped", "Stopped");
+    RETRYING("failure", "Failed"),
+    LEFT("left", "Left"),
+    STOPPED("off", "Stopped");
 
     private final String styleClass;
     private final String label;
@@ -26,7 +25,7 @@ enum CustomerStage {
         this.label = label;
     }
 
-    /** CSS class suffix, e.g. {@code stage-washing}. */
+    /** CSS class, e.g. {@code stage-washing}. Each class has exactly one colour (see app.css). */
     String styleClass() {
         return "stage-" + styleClass;
     }
@@ -37,8 +36,8 @@ enum CustomerStage {
 
     static CustomerStage of(CustomerSnapshot customer) {
         return switch (customer.state()) {
-            case ARRIVING -> ARRIVING;
-            case WAITING_FOR_WASHER, WAITING_FOR_DRYER, WAITING_FOR_PAYMENT -> WAITING;
+            // Arriving lasts only an instant before the customer joins the washer queue.
+            case ARRIVING, WAITING_FOR_WASHER, WAITING_FOR_DRYER, WAITING_FOR_PAYMENT -> WAITING;
             case WASHING -> WASHING;
             case DRYING -> DRYING;
             case PAYING -> PAYING;
@@ -51,13 +50,11 @@ enum CustomerStage {
     /** Second line of a customer tile: where the customer is right now. */
     static String whereabouts(CustomerSnapshot customer) {
         return switch (customer.state()) {
-            case ARRIVING -> "arrived";
-            case WAITING_FOR_WASHER -> "→ washer";
+            case ARRIVING, WAITING_FOR_WASHER -> "→ washer";
             case WAITING_FOR_DRYER -> "→ dryer";
             case WAITING_FOR_PAYMENT -> "→ pay";
-            case WASHING, DRYING, PAYING -> shortMachineName(customer.resource());
-            case WASHER_FAILURE -> "retry wash";
-            case PAYMENT_FAILURE -> "retry pay";
+            case WASHING, DRYING, PAYING -> machineCode(customer.resource());
+            case WASHER_FAILURE, PAYMENT_FAILURE -> "retry";
             case COMPLETED -> "left";
             case ABORTED -> "stopped";
         };
@@ -80,6 +77,19 @@ enum CustomerStage {
         } catch (NumberFormatException notNumbered) {
             return machine;
         }
+    }
+
+    /** Tile-sized machine code: {@code Washer-03} becomes {@code W3}, the owner's desk {@code Owner}. */
+    static String machineCode(String machine) {
+        if (machine == null) {
+            return "";
+        }
+        if (machine.equals(SimulationConfig.OWNER_COUNTER)) {
+            return "Owner";
+        }
+        String name = shortMachineName(machine);   // e.g. "Kiosk 1"
+        int space = name.lastIndexOf(' ');
+        return space < 0 ? name : name.charAt(0) + name.substring(space + 1);
     }
 
     /** {@code Customer-07} becomes {@code C07} for compact chips and tiles. */

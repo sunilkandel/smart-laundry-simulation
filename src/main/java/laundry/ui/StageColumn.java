@@ -8,19 +8,22 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import laundry.model.MachineSnapshot;
 import laundry.model.MachineStatus;
+import laundry.util.TimeFormat;
 
 /**
  * One step of the journey (washing, drying or payment): the step's own queue of waiting customers
- * on top, then its machines. Each step has its own colour tint so the three are easy to tell apart.
+ * on top, then its machines. The three columns share the width equally, and the machines in each
+ * column stretch to fill its full height, so the dryer and kiosk columns leave no empty space.
  */
 final class StageColumn extends VBox {
 
-    static final double WIDTH = 214;
-    private static final int MAX_CHIPS = 18;
+    private static final double MIN_WIDTH = 240;
+    private static final int MAX_CHIPS = 21;
 
     private final Label usage = new Label();
     private final Label queueTitle = new Label();
@@ -32,9 +35,9 @@ final class StageColumn extends VBox {
 
     StageColumn(int step, String title, String stageClass) {
         getStyleClass().addAll("stage-column", stageClass);
-        setMinWidth(WIDTH);
-        setPrefWidth(WIDTH);
-        setMaxWidth(WIDTH);
+        setMinWidth(MIN_WIDTH);
+        setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(this, Priority.ALWAYS);
 
         Label number = new Label(String.valueOf(step));
         number.getStyleClass().add("step-number");
@@ -46,32 +49,34 @@ final class StageColumn extends VBox {
 
         queueTitle.getStyleClass().add("queue-title");
         chips.getStyleClass().add("queue-chips");
-        chips.setPrefWrapLength(WIDTH - 36);
+        chips.prefWrapLengthProperty().bind(widthProperty().subtract(40));
         VBox queue = new VBox(5, queueTitle, chips);
         queue.getStyleClass().add("queue-box");
 
-        Label machinesTitle = new Label("Machines");
-        machinesTitle.getStyleClass().add("queue-title");
         note.getStyleClass().add("stage-note");
         note.setWrapText(true);
         note.setManaged(false);
         note.setVisible(false);
 
-        getChildren().addAll(header, queue, machinesTitle, cards, note);
+        VBox.setVgrow(cards, Priority.ALWAYS);
+        getChildren().addAll(header, queue, cards, note);
         showQueue(List.of());
     }
 
     /**
-     * @param waitingIds  customers in this step's queue, longest wait first
-     * @param offlineNote text for out-of-service machines
+     * @param waitingIds    customers in this step's queue, longest wait first
+     * @param offlineNote   text for out-of-service machines
+     * @param averageWaitMs average time customers have queued for this step so far
+     * @param elapsedMs     simulation time so far (for each machine's busy percentage)
      */
-    void update(List<MachineSnapshot> machines, List<String> waitingIds, Function<MachineSnapshot, String> offlineNote) {
+    void update(List<MachineSnapshot> machines, List<String> waitingIds, Function<MachineSnapshot, String> offlineNote,
+                double averageWaitMs, long elapsedMs) {
         rebuildCardsIfMachinesChanged(machines);
         int busy = 0;
         int inService = 0;
         for (int i = 0; i < machines.size(); i++) {
             MachineSnapshot machine = machines.get(i);
-            cardViews.get(i).show(machine, offlineNote.apply(machine));
+            cardViews.get(i).show(machine, offlineNote.apply(machine), elapsedMs);
             if (machine.status() == MachineStatus.BUSY) {
                 busy++;
             }
@@ -79,16 +84,18 @@ final class StageColumn extends VBox {
                 inService++;
             }
         }
-        usage.setText(inService == 0 ? "No machine in service" : busy + " of " + inService + " busy");
+        String inUse = inService == 0 ? "No machine in service" : busy + " of " + inService + " busy";
+        usage.setText(inUse + " · avg wait " + TimeFormat.seconds(averageWaitMs));
         showQueue(waitingIds);
     }
 
-    /** Optional banner under the machines (used for the owner in the congested scenario). */
-    void setNote(String text) {
+    /** Optional banner under the machines (the owner's status in the congested scenario). */
+    void setNote(String text, boolean attention) {
         boolean show = text != null && !text.isEmpty();
         note.setText(show ? text : "");
         note.setVisible(show);
         note.setManaged(show);
+        note.getStyleClass().setAll("label", "stage-note", attention ? "note-off" : "note-info");
     }
 
     void clear() {
@@ -96,7 +103,7 @@ final class StageColumn extends VBox {
         cardViews.clear();
         shownNames.clear();
         usage.setText("");
-        setNote(null);
+        setNote(null, false);
         showQueue(List.of());
     }
 
@@ -111,7 +118,7 @@ final class StageColumn extends VBox {
         }
         if (waitingIds.size() > shown) {
             Label more = new Label("+" + (waitingIds.size() - shown) + " more");
-            more.getStyleClass().addAll("queue-chip", "queue-more");
+            more.getStyleClass().add("queue-more");
             labels.add(more);
         }
         if (labels.isEmpty()) {
@@ -133,6 +140,7 @@ final class StageColumn extends VBox {
         shownNames.addAll(names);
         for (String name : names) {
             MachineCard card = new MachineCard(name);
+            VBox.setVgrow(card, Priority.ALWAYS);
             cardViews.add(card);
             cards.getChildren().add(card);
         }

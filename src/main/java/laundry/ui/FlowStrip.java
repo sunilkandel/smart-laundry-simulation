@@ -21,14 +21,14 @@ import laundry.model.CustomerState;
 final class FlowStrip extends HBox {
 
     private enum Step {
-        NOT_ARRIVED("Not arrived yet", "stage-not-arrived"),
+        NOT_ARRIVED("Not arrived yet", "stage-absent"),
         WAITING_WASHER("Waiting for washer", "stage-waiting"),
         WASHING("Washing", "stage-washing"),
         WAITING_DRYER("Waiting for dryer", "stage-waiting"),
         DRYING("Drying", "stage-drying"),
         WAITING_PAYMENT("Waiting to pay", "stage-waiting"),
         PAYING("Paying", "stage-paying"),
-        LEFT("Left the laundry", "stage-done");
+        LEFT("Left the laundry", "stage-left");
 
         final String caption;
         final String styleClass;
@@ -61,7 +61,7 @@ final class FlowStrip extends HBox {
         }
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        stoppedPill = pill(stopped, "Stopped early", "stage-stopped");
+        stoppedPill = pill(stopped, "Stopped early", "stage-off");
         getChildren().addAll(spacer, pill(retrying, "Retrying after failure", "stage-failure"), stoppedPill);
         clear(50);
     }

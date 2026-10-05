@@ -1,12 +1,15 @@
 /*
  * App layer on top of AtlantaFX Primer Light.
  *
- * Warm cream base with one soft tint per stage of the customer journey:
- *   washing = blue, drying = apricot, payment = lilac.
- * State colours are shared everywhere (flow strip, customer board, machine cards):
- *   waiting = butter yellow, failure = red, left/available = green, not arrived = dashed grey.
- * Text on every tint uses the darker shade of the same hue (contrast at least 4.5:1).
- * JavaFX registers Inter's weights as separate families, so weights are chosen by family name.
+ * COLOUR RULE: one colour = one meaning, used the same way everywhere.
+ *   washing ........ blue        drying ......... apricot      paying ........ lilac
+ *   waiting ........ amber       failure ........ pure red     off ........... white + dark grey
+ *   available ...... green       left/finished .. sand brown   running ....... teal
+ *   not arrived .... dashed beige outline
+ * Text on a tint uses the darker shade of the same hue (contrast at least 4.5:1).
+ *
+ * TYPE RULE: headings Plus Jakarta Sans, body Inter, clock/timers/IDs/log JetBrains Mono.
+ * JavaFX registers most weights as separate families, so weights are chosen by family name.
  */
 
 .root {
@@ -17,32 +20,42 @@
     -cream-panel: #FFFCF6;
     -cream-line: #E4DBC8;
     -ink: #2B2924;
-    -ink-muted: #6A6458;
+    -ink-muted: #696356;
 
-    -wash: #2E66AD;      -wash-bg: #E8F0FA;   -wash-line: #B7CFEC;
-    -dry: #A9501A;       -dry-bg: #FCEBDD;    -dry-line: #EDC4A3;
-    -pay: #6A45AC;       -pay-bg: #F0EAFA;    -pay-line: #D0C1EC;
-    -wait: #835500;      -wait-bg: #FFF1C2;   -wait-line: #E6CB72;
-    -fail: #B3261E;      -fail-bg: #FDE6E3;   -fail-line: #EFB1A9;
-    -done: #1B7537;      -done-bg: #E3F3E6;   -done-line: #A6D6B2;
-    -idle: #736D62;      -idle-bg: #EFEAE0;   -idle-line: #D6CDBB;
+    -wash: #2B63A8;   -wash-bg: #E7EFFA;   -wash-line: #B5CDEB;
+    -dry: #AE4C13;    -dry-bg: #FBE9DA;    -dry-line: #EBC09E;
+    -pay: #6941A8;    -pay-bg: #EFE8FA;    -pay-line: #CDBDEB;
+    -wait: #865A00;   -wait-bg: #FFF0BF;   -wait-line: #E3C566;
+    -fail: #E00000;   -fail-text: #C40000; -fail-bg: #FFE9E9;  -fail-line: #FF9E9E;
+    -off: #3D3D3D;    -off-bg: #FFFFFF;    -off-line: #8C8C8C;
+    -free: #1D7A33;   -free-bg: #E1F3E5;   -free-line: #9FD3AC;
+    -left: #7A5939;   -left-bg: #EFE3D1;   -left-line: #CBB394;
+    -live: #00756A;   -live-bg: #DDF1EE;   -live-line: #8CC9C1;
+    -absent: #9C8D70; -absent-line: #D2C4A6;
+
+    /* AtlantaFX's accent (selected toggles, tabs, focus) becomes a neutral warm ink, so blue only
+       ever means "washing". */
+    -color-accent-fg: #4A4236;
+    -color-accent-emphasis: #4A4236;
+    -color-accent-muted: #B9AE97;
+    -color-accent-subtle: #EFE7D6;
 
     /* Defaults, overridden by the stage-* classes below. */
-    -stage: -idle;
-    -stage-bg: -idle-bg;
-    -stage-line: -idle-line;
+    -stage: -off;
+    -stage-text: -off;
+    -stage-bg: -off-bg;
+    -stage-line: -off-line;
 }
 
-/* One set of colours per stage or state; any element can carry one of these classes. */
-.stage-washing     { -stage: -wash; -stage-bg: -wash-bg; -stage-line: -wash-line; }
-.stage-drying      { -stage: -dry;  -stage-bg: -dry-bg;  -stage-line: -dry-line; }
-.stage-paying      { -stage: -pay;  -stage-bg: -pay-bg;  -stage-line: -pay-line; }
-.stage-waiting     { -stage: -wait; -stage-bg: -wait-bg; -stage-line: -wait-line; }
-.stage-failure     { -stage: -fail; -stage-bg: -fail-bg; -stage-line: -fail-line; }
-.stage-done        { -stage: -done; -stage-bg: -done-bg; -stage-line: -done-line; }
-.stage-arriving,
-.stage-stopped,
-.stage-not-arrived { -stage: -idle; -stage-bg: -idle-bg; -stage-line: -idle-line; }
+/* One colour set per meaning; any element can carry one of these classes. */
+.stage-washing { -stage: -wash; -stage-text: -wash; -stage-bg: -wash-bg; -stage-line: -wash-line; }
+.stage-drying  { -stage: -dry;  -stage-text: -dry;  -stage-bg: -dry-bg;  -stage-line: -dry-line; }
+.stage-paying  { -stage: -pay;  -stage-text: -pay;  -stage-bg: -pay-bg;  -stage-line: -pay-line; }
+.stage-waiting { -stage: -wait; -stage-text: -wait; -stage-bg: -wait-bg; -stage-line: -wait-line; }
+.stage-failure { -stage: -fail; -stage-text: -fail-text; -stage-bg: -fail-bg; -stage-line: -fail-line; }
+.stage-left    { -stage: -left; -stage-text: -left; -stage-bg: -left-bg; -stage-line: -left-line; }
+.stage-off     { -stage: -off;  -stage-text: -off;  -stage-bg: -off-bg;  -stage-line: -off-line; }
+.stage-absent  { -stage: -absent; -stage-text: -absent; -stage-bg: transparent; -stage-line: -absent-line; }
 
 .app-root {
     -fx-background-color: -cream-bg;
@@ -57,8 +70,9 @@
 }
 
 .app-title {
-    -fx-font-family: "Inter SemiBold";
-    -fx-font-size: 16px;
+    -fx-font-family: "Plus Jakarta Sans";
+    -fx-font-weight: bold;
+    -fx-font-size: 18px;
     -fx-text-fill: -ink;
 }
 
@@ -68,26 +82,56 @@
     -fx-font-size: 12px;
 }
 
+.header-message {
+    -fx-text-fill: -ink-muted;
+    -fx-font-size: 12px;
+}
+
 .clock {
-    -fx-font-family: "Inter Medium";
+    -fx-font-family: "JetBrains Mono Medium";
     -fx-font-size: 15px;
     -fx-text-fill: -ink;
-    -fx-min-width: 70px;
+    -fx-min-width: 76px;
 }
 
 .status-chip {
     -fx-font-family: "Inter Medium";
     -fx-font-size: 12px;
-    -fx-padding: 2 9 2 9;
+    -fx-padding: 2 10 2 10;
     -fx-background-radius: 10px;
     -fx-border-radius: 10px;
     -fx-border-width: 1px;
 }
-.status-idle      { -fx-text-fill: -idle; -fx-background-color: -idle-bg; -fx-border-color: -idle-line; }
-.status-running   { -fx-text-fill: -wash; -fx-background-color: -wash-bg; -fx-border-color: -wash-line; }
+.status-running   { -fx-text-fill: -live; -fx-background-color: -live-bg; -fx-border-color: -live-line; }
+.status-completed { -fx-text-fill: -left; -fx-background-color: -left-bg; -fx-border-color: -left-line; }
+.status-idle,
 .status-stopping,
-.status-stopped   { -fx-text-fill: -wait; -fx-background-color: -wait-bg; -fx-border-color: -wait-line; }
-.status-completed { -fx-text-fill: -done; -fx-background-color: -done-bg; -fx-border-color: -done-line; }
+.status-stopped   { -fx-text-fill: -off;  -fx-background-color: -off-bg;  -fx-border-color: -off-line; }
+
+.button.button-live {
+    -color-button-bg: -live;
+    -color-button-fg: white;
+    -color-button-border: -live;
+    -color-button-bg-hover: #00665C;
+    -color-button-fg-hover: white;
+    -color-button-border-hover: #00665C;
+    -color-button-bg-pressed: #00564E;
+    -color-button-fg-pressed: white;
+    -color-button-bg-focused: -live;
+    -color-button-fg-focused: white;
+}
+.button.button-off {
+    -color-button-bg: -off;
+    -color-button-fg: white;
+    -color-button-border: -off;
+    -color-button-bg-hover: #2A2A2A;
+    -color-button-fg-hover: white;
+    -color-button-border-hover: #2A2A2A;
+    -color-button-bg-pressed: #1E1E1E;
+    -color-button-fg-pressed: white;
+    -color-button-bg-focused: -off;
+    -color-button-fg-focused: white;
+}
 
 /* ---------- flow strip ---------- */
 
@@ -105,17 +149,16 @@
     -fx-border-width: 1px;
     -fx-border-radius: 6px;
     -fx-padding: 4 10 4 10;
-    -fx-min-width: 96px;
+    -fx-min-width: 100px;
 }
-.flow-pill.stage-not-arrived {
-    -fx-background-color: transparent;
+.flow-pill.stage-absent {
     -fx-border-style: segments(4, 3);
 }
 
 .flow-count {
-    -fx-font-family: "Inter SemiBold";
+    -fx-font-family: "JetBrains Mono Medium";
     -fx-font-size: 17px;
-    -fx-text-fill: -stage;
+    -fx-text-fill: -stage-text;
 }
 
 .flow-caption {
@@ -130,7 +173,7 @@
 }
 
 .stage-arrow {
-    -fx-padding: 140 4 0 4;
+    -fx-padding: 0 3 0 3;
 }
 
 /* ---------- work area ---------- */
@@ -143,7 +186,7 @@
 }
 
 .work-area {
-    -fx-padding: 14 18 14 18;
+    -fx-padding: 12 16 12 16;
 }
 
 /* ---------- stage columns ---------- */
@@ -154,12 +197,13 @@
     -fx-border-color: -stage-line;
     -fx-border-width: 4 1 1 1;
     -fx-border-radius: 8px;
-    -fx-padding: 10 10 12 10;
+    -fx-padding: 10 10 10 10;
     -fx-spacing: 8px;
 }
 
 .step-number {
-    -fx-font-family: "Inter SemiBold";
+    -fx-font-family: "Plus Jakarta Sans";
+    -fx-font-weight: bold;
     -fx-font-size: 13px;
     -fx-text-fill: white;
     -fx-background-color: -stage;
@@ -170,9 +214,10 @@
 }
 
 .stage-title {
-    -fx-font-family: "Inter SemiBold";
-    -fx-font-size: 15px;
-    -fx-text-fill: -stage;
+    -fx-font-family: "Plus Jakarta Sans";
+    -fx-font-weight: bold;
+    -fx-font-size: 16px;
+    -fx-text-fill: -stage-text;
 }
 
 .stage-usage {
@@ -187,17 +232,17 @@
 }
 
 .queue-box {
-    -fx-background-color: rgba(255, 255, 255, 0.65);
+    -fx-background-color: rgba(255, 255, 255, 0.7);
     -fx-background-radius: 6px;
     -fx-border-color: -stage-line;
     -fx-border-style: segments(4, 3);
     -fx-border-radius: 6px;
-    -fx-padding: 6 8 8 8;
-    -fx-min-height: 64px;
+    -fx-padding: 5 8 6 8;
+    -fx-min-height: 50px;
 }
 
 .queue-chip {
-    -fx-font-family: "Inter Medium";
+    -fx-font-family: "JetBrains Mono";
     -fx-font-size: 11px;
     -fx-text-fill: -wait;
     -fx-background-color: -wait-bg;
@@ -207,12 +252,7 @@
     -fx-padding: 1 5 1 5;
 }
 
-.queue-more {
-    -fx-text-fill: -ink-muted;
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-}
-
+.queue-more,
 .queue-empty {
     -fx-font-size: 11px;
     -fx-text-fill: -ink-muted;
@@ -220,59 +260,68 @@
 
 .stage-note {
     -fx-font-size: 12px;
-    -fx-text-fill: -wait;
-    -fx-background-color: -wait-bg;
-    -fx-border-color: -wait-line;
     -fx-background-radius: 5px;
     -fx-border-radius: 5px;
     -fx-padding: 6 8 6 8;
 }
+.stage-note.note-off  { -fx-text-fill: -off; -fx-background-color: -off-bg; -fx-border-color: -off-line; }
+.stage-note.note-info { -fx-text-fill: -pay; -fx-background-color: white; -fx-border-color: -pay-line; }
 
 /* ---------- machine cards ---------- */
 
 .machine-card {
-    -fx-spacing: 3px;
-    -fx-padding: 6 9 7 9;
+    -fx-spacing: 2px;
+    -fx-padding: 5 10 5 10;
     -fx-background-color: -cream-panel;
     -fx-background-radius: 5px;
     -fx-border-color: -stage-line;
     -fx-border-width: 1 1 1 4;
     -fx-border-radius: 5px;
 }
-.machine-card:available { -fx-border-color: -stage-line -stage-line -stage-line -done; }
+.machine-card:available { -fx-border-color: -stage-line -stage-line -stage-line -free; }
 .machine-card:busy      { -fx-border-color: -stage-line -stage-line -stage-line -stage; }
-.machine-card:failed    { -fx-border-color: -fail-line -fail-line -fail-line -fail; -fx-background-color: -fail-bg; }
-.machine-card:offline   { -fx-border-color: -idle-line -idle-line -idle-line -idle; -fx-background-color: -idle-bg; }
+.machine-card:failed    { -fx-border-color: -fail -fail -fail -fail; -fx-background-color: -fail-bg; }
+.machine-card:offline   { -fx-border-color: -off-line -off-line -off-line -off; -fx-background-color: -off-bg; }
 
 .machine-name {
-    -fx-font-family: "Inter SemiBold";
+    -fx-font-family: "Plus Jakarta Sans SemiBold";
+    -fx-font-size: 13px;
     -fx-text-fill: -ink;
 }
 
 .machine-occupant {
     -fx-font-family: "Inter Medium";
     -fx-font-size: 12px;
-    -fx-text-fill: -stage;
+    -fx-text-fill: -stage-text;
 }
-.machine-card:available .machine-occupant,
-.machine-card:offline .machine-occupant {
+.machine-card:available .machine-occupant {
     -fx-font-family: "Inter";
     -fx-text-fill: -ink-muted;
 }
+.machine-card:offline .machine-occupant {
+    -fx-font-family: "Inter";
+    -fx-text-fill: -off;
+}
 .machine-card:failed .machine-occupant,
 .machine-card:failed .machine-timer {
-    -fx-text-fill: -fail;
+    -fx-text-fill: -fail-text;
 }
 
 .machine-timer {
+    -fx-font-family: "JetBrains Mono";
     -fx-font-size: 12px;
     -fx-text-fill: -ink-muted;
 }
 
+.machine-usage {
+    -fx-font-size: 11px;
+    -fx-text-fill: -ink-muted;
+}
+
 .machine-progress {
-    -fx-pref-height: 4px;
-    -fx-min-height: 4px;
-    -fx-max-height: 4px;
+    -fx-pref-height: 5px;
+    -fx-min-height: 5px;
+    -fx-max-height: 5px;
 }
 .machine-progress > .track {
     -fx-background-color: rgba(0, 0, 0, 0.07);
@@ -293,27 +342,29 @@
     -fx-font-size: 10px;
     -fx-padding: 1 6 1 6;
     -fx-background-radius: 3px;
+    -fx-border-radius: 3px;
 }
-.machine-card:available .badge { -fx-text-fill: -done; -fx-background-color: -done-bg; }
+.machine-card:available .badge { -fx-text-fill: -free; -fx-background-color: -free-bg; }
 .machine-card:busy .badge      { -fx-text-fill: white;  -fx-background-color: -stage; }
 .machine-card:failed .badge    { -fx-text-fill: white;  -fx-background-color: -fail; }
-.machine-card:offline .badge   { -fx-text-fill: -idle;  -fx-background-color: -idle-line; }
+.machine-card:offline .badge   { -fx-text-fill: -off;   -fx-background-color: white; -fx-border-color: -off; }
 
-/* ---------- side: customer board + statistics ---------- */
+/* ---------- side panel: board, journey, statistics ---------- */
 
 .customer-board,
+.journey-panel,
 .stats-panel {
     -fx-background-color: -cream-panel;
     -fx-background-radius: 8px;
     -fx-border-color: -cream-line;
     -fx-border-radius: 8px;
-    -fx-padding: 10 12 12 12;
-    -fx-spacing: 8px;
+    -fx-padding: 9 12 10 12;
+    -fx-spacing: 7px;
 }
 
 .panel-title,
 .section-title {
-    -fx-font-family: "Inter SemiBold";
+    -fx-font-family: "Plus Jakarta Sans SemiBold";
     -fx-font-size: 14px;
     -fx-text-fill: -ink;
 }
@@ -324,11 +375,16 @@
     -fx-text-fill: -ink-muted;
 }
 
+.panel-hint {
+    -fx-font-size: 11px;
+    -fx-text-fill: -absent;
+}
+
 .legend-swatch {
-    -fx-min-width: 12px;
-    -fx-min-height: 12px;
-    -fx-max-width: 12px;
-    -fx-max-height: 12px;
+    -fx-min-width: 11px;
+    -fx-min-height: 11px;
+    -fx-max-width: 11px;
+    -fx-max-height: 11px;
     -fx-background-color: -stage-bg;
     -fx-border-color: -stage;
     -fx-background-radius: 3px;
@@ -340,8 +396,7 @@
 .legend-swatch.stage-failure {
     -fx-background-color: -stage;
 }
-.legend-swatch.stage-not-arrived {
-    -fx-background-color: transparent;
+.legend-swatch.stage-absent {
     -fx-border-style: segments(2, 2);
 }
 
@@ -353,16 +408,15 @@
 .customer-tile {
     -fx-background-color: -stage-bg;
     -fx-border-color: -stage-line;
-    -fx-background-radius: 5px;
-    -fx-border-radius: 5px;
-    -fx-padding: 3 5 3 6;
-    -fx-min-height: 38px;
+    -fx-background-radius: 4px;
+    -fx-border-radius: 4px;
+    -fx-padding: 2 4 2 5;
+    -fx-min-height: 32px;
 }
-.customer-tile.stage-not-arrived {
-    -fx-background-color: transparent;
+.customer-tile.stage-absent {
     -fx-border-style: segments(3, 3);
 }
-/* Customers using a machine get a solid tile in that stage's colour so movement is easy to follow. */
+/* Customers using a machine (or hit by a failure) get a solid tile in that colour. */
 .customer-tile.stage-washing,
 .customer-tile.stage-drying,
 .customer-tile.stage-paying,
@@ -370,19 +424,25 @@
     -fx-background-color: -stage;
     -fx-border-color: -stage;
 }
+.customer-tile:hover {
+    -fx-border-color: -ink;
+}
+.customer-tile:selected {
+    -fx-border-color: -ink;
+    -fx-border-width: 2px;
+}
 
 .tile-id {
-    -fx-font-family: "Inter SemiBold";
-    -fx-font-size: 12px;
+    -fx-font-family: "JetBrains Mono Medium";
+    -fx-font-size: 11px;
     -fx-text-fill: -ink;
 }
 .tile-where {
-    -fx-font-size: 10px;
-    -fx-text-fill: -stage;
+    -fx-font-size: 9px;
+    -fx-text-fill: -stage-text;
 }
-.customer-tile.stage-not-arrived .tile-id,
-.customer-tile.stage-not-arrived .tile-where {
-    -fx-text-fill: #A39B8B;
+.customer-tile.stage-absent .tile-id {
+    -fx-text-fill: -absent;
 }
 .customer-tile.stage-washing .tile-id,   .customer-tile.stage-washing .tile-where,
 .customer-tile.stage-drying .tile-id,    .customer-tile.stage-drying .tile-where,
@@ -391,11 +451,44 @@
     -fx-text-fill: white;
 }
 
+.journey-panel {
+    -fx-min-height: 112px;
+}
+
+.journey-step {
+    -fx-font-size: 11px;
+    -fx-text-fill: -stage-text;
+    -fx-background-color: -stage-bg;
+    -fx-border-color: -stage-line;
+    -fx-background-radius: 4px;
+    -fx-border-radius: 4px;
+    -fx-padding: 2 6 2 6;
+}
+.journey-step.stage-absent {
+    -fx-text-fill: -ink-muted;
+    -fx-border-style: segments(3, 3);
+}
+.journey-step.journey-current {
+    -fx-border-color: -stage;
+    -fx-border-width: 2px;
+    -fx-font-family: "Inter Medium";
+}
+
+.journey-arrow {
+    -fx-text-fill: #B9AE97;
+    -fx-font-size: 13px;
+}
+
+.journey-note {
+    -fx-font-size: 12px;
+    -fx-text-fill: -ink-muted;
+}
+
 /* ---------- statistics ---------- */
 
 .stats-required {
     -fx-spacing: 12px;
-    -fx-padding: 0 0 8 0;
+    -fx-padding: 0 0 7 0;
     -fx-border-color: transparent transparent -cream-line transparent;
 }
 
@@ -405,7 +498,7 @@
 }
 
 .stat-value-primary {
-    -fx-font-family: "Inter SemiBold";
+    -fx-font-family: "JetBrains Mono Medium";
     -fx-font-size: 18px;
     -fx-text-fill: -ink;
 }
@@ -418,16 +511,13 @@
 
 .stats-verdict {
     -fx-font-size: 12px;
-    -fx-text-fill: -done;
+    -fx-text-fill: -ink;
 }
 
 /* ---------- bottom tabs: event log and customer table ---------- */
 
 .bottom-tabs {
     -fx-background-color: -cream-panel;
-}
-.bottom-tabs > .tab-header-area > .headers-region > .tab {
-    -fx-padding: 4 10 4 10;
 }
 
 .log-panel {
@@ -445,24 +535,24 @@
     -fx-background-color: -cream-panel;
 }
 .event-log .list-cell {
-    -fx-font-family: "Monospaced";
+    -fx-font-family: "JetBrains Mono";
     -fx-font-size: 12px;
     -fx-padding: 1 16 1 16;
     -fx-background-color: -cream-panel;
     -fx-text-fill: -ink;
 }
-.event-log .list-cell:failure { -fx-text-fill: -fail; }
-.event-log .list-cell:success { -fx-text-fill: -done; }
+.event-log .list-cell:failure { -fx-text-fill: -fail-text; }
+.event-log .list-cell:success { -fx-text-fill: -left; }
 .event-log .list-cell:notice  { -fx-text-fill: -ink-muted; }
-.event-log .list-cell:selected { -fx-background-color: -wash-bg; }
+.event-log .list-cell:selected { -fx-background-color: -live-bg; }
 
 .customer-table {
     -fx-border-width: 0;
 }
 
 .state-cell:waiting  { -fx-text-fill: -wait; }
-.state-cell:active   { -fx-text-fill: -wash; }
-.state-cell:failure  { -fx-text-fill: -fail; -fx-font-family: "Inter Medium"; }
-.state-cell:done     { -fx-text-fill: -done; }
-.state-cell:inactive { -fx-text-fill: -idle; }
+.state-cell:active   { -fx-text-fill: -ink; }
+.state-cell:failure  { -fx-text-fill: -fail-text; -fx-font-family: "Inter Medium"; }
+.state-cell:done     { -fx-text-fill: -left; }
+.state-cell:inactive { -fx-text-fill: -off; }
 .table-row-cell:selected .state-cell { -fx-text-fill: -color-fg-emphasis; }

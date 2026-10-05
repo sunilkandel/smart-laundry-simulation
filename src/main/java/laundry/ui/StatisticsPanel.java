@@ -2,7 +2,6 @@ package laundry.ui;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
-import javafx.scene.control.Separator;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
@@ -34,17 +33,25 @@ final class StatisticsPanel extends VBox {
     private final Label maxPayment = secondaryValue();
     private final Label longestQueues = secondaryValue();
     private final Label owner = secondaryValue();
+    private final Label waits = secondaryValue();
     private final Label verdict = new Label();
 
     StatisticsPanel() {
         getStyleClass().add("stats-panel");
         title.getStyleClass().add("section-title");
 
-        HBox required = new HBox(
-                primary("Customers served", served), divider(),
-                primary("Avg. time per customer", average), divider(),
-                primary("Max washers in use", maxWashers), divider(),
-                primary("Max dryers in use", maxDryers));
+        GridPane required = new GridPane();
+        required.setHgap(16);
+        required.setVgap(6);
+        required.add(primary("Customers served", served), 0, 0);
+        required.add(primary("Avg. total time per customer", average), 1, 0);
+        required.add(primary("Max washers in use at once", maxWashers), 0, 1);
+        required.add(primary("Max dryers in use at once", maxDryers), 1, 1);
+        for (int column = 0; column < 2; column++) {
+            ColumnConstraints half = new ColumnConstraints();
+            half.setPercentWidth(50);
+            required.getColumnConstraints().add(half);
+        }
         required.getStyleClass().add("stats-required");
 
         GridPane diagnostics = new GridPane();
@@ -57,10 +64,12 @@ final class StatisticsPanel extends VBox {
         addPair(diagnostics, 1, 0, "Washer failures", washerFailures);
         addPair(diagnostics, 1, 1, "Kiosk failures", kioskFailures);
         addPair(diagnostics, 1, 2, "Max payment points in use", maxPayment);
-        addPair(diagnostics, 2, 0, "Longest queues W / D / P", longestQueues);
-        Label ownerCaption = caption("Owner");
-        diagnostics.add(ownerCaption, 2, 2);
-        diagnostics.add(owner, 3, 2, 3, 1);
+        addPair(diagnostics, 2, 0, "Longest queue W / D / P", longestQueues);
+        Label waitCaption = caption("Avg wait W / D / P");
+        diagnostics.add(waitCaption, 2, 2);
+        diagnostics.add(waits, 3, 2, 3, 1);
+        diagnostics.add(caption("Owner"), 0, 3);
+        diagnostics.add(owner, 1, 3, 5, 1);
         for (int column = 0; column < 6; column++) {
             ColumnConstraints constraints = new ColumnConstraints();
             constraints.setMinWidth(Region.USE_PREF_SIZE);
@@ -90,6 +99,8 @@ final class StatisticsPanel extends VBox {
         retries.setText(String.valueOf(s.retries()));
         maxPayment.setText(String.valueOf(s.maxPaymentPointsInUse()));
         longestQueues.setText(s.maxWasherQueue() + " / " + s.maxDryerQueue() + " / " + s.maxPaymentQueue());
+        waits.setText(String.format("%.1f s / %.1f s / %.1f s", s.averageWasherWaitMs() / 1000,
+                s.averageDryerWaitMs() / 1000, s.averagePaymentWaitMs() / 1000));
         OwnerStatus ownerStatus = simulation.ownerStatus();
         owner.setText(ownerStatus == OwnerStatus.NOT_NEEDED || ownerStatus == OwnerStatus.NOT_CALLED
                 ? ownerStatus.label()
@@ -110,7 +121,7 @@ final class StatisticsPanel extends VBox {
     void clear() {
         title.setText("Statistics");
         for (Label label : new Label[] {served, average, maxWashers, maxDryers, arrived, inside, washerFailures,
-                kioskFailures, retries, maxPayment, longestQueues, owner}) {
+                kioskFailures, retries, maxPayment, longestQueues, owner, waits}) {
             label.setText("—");
         }
         verdict.setText("");
@@ -122,12 +133,6 @@ final class StatisticsPanel extends VBox {
         HBox.setHgrow(box, Priority.ALWAYS);
         box.setMaxWidth(Double.MAX_VALUE);
         return box;
-    }
-
-    private static Separator divider() {
-        Separator separator = new Separator(javafx.geometry.Orientation.VERTICAL);
-        separator.getStyleClass().add("stats-divider");
-        return separator;
     }
 
     private static void addPair(GridPane grid, int row, int pair, String text, Label value) {

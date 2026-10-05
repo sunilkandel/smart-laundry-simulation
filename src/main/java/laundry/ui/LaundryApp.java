@@ -16,7 +16,11 @@ import atlantafx.base.theme.PrimerLight;
 public final class LaundryApp extends Application {
 
     private static final Logger LOGGER = Logger.getLogger(LaundryApp.class.getName());
-    private static final String[] FONTS = {"Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf"};
+    /** Headings: Plus Jakarta Sans. Body: Inter. Clock, timers, IDs and log: JetBrains Mono. */
+    private static final String[] FONTS = {
+        "Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf",
+        "PlusJakartaSans-SemiBold.ttf", "PlusJakartaSans-Bold.ttf",
+        "JetBrainsMono-Regular.ttf", "JetBrainsMono-Medium.ttf"};
 
     private SimulationController controller;
 
@@ -26,12 +30,12 @@ public final class LaundryApp extends Application {
         Application.setUserAgentStylesheet(new PrimerLight().getUserAgentStylesheet());
 
         controller = new SimulationController();
-        Scene scene = new Scene(controller.buildView(), 1440, 900);
+        Scene scene = new Scene(controller.buildView(), 1440, 940);
         scene.getStylesheets().add(LaundryApp.class.getResource("/styles/app.css").toExternalForm());
 
         stage.setTitle("Smart Laundry Facility Simulation");
-        stage.setMinWidth(1180);
-        stage.setMinHeight(720);
+        stage.setMinWidth(1280);
+        stage.setMinHeight(780);
         stage.setScene(scene);
         stage.show();
     }
@@ -44,7 +48,7 @@ public final class LaundryApp extends Application {
         }
     }
 
-    /** Inter is bundled; if it cannot be loaded, JavaFX falls back to the system UI font. */
+    /** The fonts are bundled; if one cannot be loaded, JavaFX falls back to the system UI font. */
     private static void loadFonts() {
         for (String file : FONTS) {
             try (InputStream in = LaundryApp.class.getResourceAsStream("/fonts/" + file)) {

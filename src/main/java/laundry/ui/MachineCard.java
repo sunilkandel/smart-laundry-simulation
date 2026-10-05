@@ -28,6 +28,7 @@ final class MachineCard extends VBox {
     private final Label occupant = new Label();
     private final Label timer = new Label();
     private final ProgressBar progress = new ProgressBar(0);
+    private final Label usage = new Label();
 
     MachineCard(String machineName) {
         getStyleClass().add("machine-card");
@@ -39,12 +40,19 @@ final class MachineCard extends VBox {
         timer.setMinWidth(Region.USE_PREF_SIZE);
         progress.getStyleClass().add("machine-progress");
         progress.setMaxWidth(Double.MAX_VALUE);
+        usage.getStyleClass().add("machine-usage");
 
-        getChildren().addAll(row(name, badge), row(occupant, timer), progress);
+        // Cards stretch to share the column's height; content stays vertically centred.
+        setAlignment(Pos.CENTER_LEFT);
+        setMaxHeight(Double.MAX_VALUE);
+        getChildren().addAll(row(name, badge), row(occupant, timer), progress, usage);
     }
 
-    /** @param offlineNote shown for an out-of-service machine (e.g. the owner's status) */
-    void show(MachineSnapshot machine, String offlineNote) {
+    /**
+     * @param offlineNote shown for an out-of-service machine (e.g. the owner's status)
+     * @param elapsedMs   simulation time so far, for the busy percentage
+     */
+    void show(MachineSnapshot machine, String offlineNote, long elapsedMs) {
         MachineStatus status = machine.status();
         pseudoClassStateChanged(AVAILABLE, status == MachineStatus.AVAILABLE);
         pseudoClassStateChanged(BUSY, status == MachineStatus.BUSY);
@@ -69,11 +77,15 @@ final class MachineCard extends VBox {
                 progress.setProgress(0);
             }
             default -> {
-                occupant.setText("Free");
+                occupant.setText(machine.lastCustomerId() == null
+                        ? "Free" : "Free · last used by " + shortCustomer(machine.lastCustomerId()));
                 timer.setText("");
                 progress.setProgress(0);
             }
         }
+        long busyPercent = elapsedMs <= 0 ? 0 : Math.min(100, Math.round(100.0 * machine.busyMs() / elapsedMs));
+        usage.setText(machine.completedCycles() + " done · " + machine.failures()
+                + (machine.failures() == 1 ? " failure" : " failures") + " · busy " + busyPercent + "%");
     }
 
     private static String shortCustomer(String customerId) {
