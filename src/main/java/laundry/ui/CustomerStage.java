@@ -50,8 +50,8 @@ enum CustomerStage {
     /** Second line of a customer tile: where the customer is right now. */
     static String whereabouts(CustomerSnapshot customer) {
         return switch (customer.state()) {
-            case ARRIVING, WAITING_FOR_WASHER -> "→ washer";
-            case WAITING_FOR_DRYER -> "→ dryer";
+            case ARRIVING, WAITING_FOR_WASHER -> "→ wash";
+            case WAITING_FOR_DRYER -> "→ dry";
             case WAITING_FOR_PAYMENT -> "→ pay";
             case WASHING, DRYING, PAYING -> machineCode(customer.resource());
             case WASHER_FAILURE, PAYMENT_FAILURE -> "retry";

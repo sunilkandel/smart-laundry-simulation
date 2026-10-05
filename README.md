@@ -38,8 +38,9 @@ An internet connection is needed the first time, so Maven can download its depen
 
 - **Java 21**, using only `java.util.concurrent` for the concurrency: `Thread`, `Semaphore`, `ReentrantLock`, `synchronized`, `AtomicInteger`, `CountDownLatch`, `ScheduledThreadPoolExecutor`, `ConcurrentLinkedQueue` and `CopyOnWriteArrayList`.
 - **JavaFX 21** for the window.
-- **[AtlantaFX](https://github.com/mkpaz/atlantafx) Primer Light** as the visual theme. It is an open-source JavaFX port of GitHub's Primer design system, which gives a neutral, information-dense look. A small stylesheet (`src/main/resources/styles/app.css`) adds the machine cards and colours states using Primer's tokens: green for available, blue for busy, amber for waiting and red for failed.
-- **Inter** font, bundled under the SIL Open Font License (`src/main/resources/fonts`).
+- **[AtlantaFX](https://github.com/mkpaz/atlantafx) Primer Light** as the base theme (an open-source JavaFX port of GitHub's Primer design system). `src/main/resources/styles/app.css` adds a warm cream look on top.
+- **Colour rule: one colour means one thing, everywhere.** Washing blue, drying apricot, paying lilac, queuing amber, failure pure red, "off" (offline machine, stopped, idle) white with dark grey, available machine green, customer left sand brown, simulation running teal, not arrived a dashed beige outline. Every state also has a text label, so nothing depends on colour alone.
+- **Fonts** (all bundled under the SIL Open Font License in `src/main/resources/fonts`): Plus Jakarta Sans for headings, Inter for body text, JetBrains Mono for the clock, timers, customer IDs and the event log.
 - **JUnit 5** for the automated tests.
 
 ## How to build and run
@@ -78,24 +79,28 @@ The packaged jar contains the JavaFX libraries for the operating system it was b
 | **Run congested scenario** | Starts the bonus scenario: both kiosks are broken for the day. |
 | **Stop** | Interrupts every simulation thread, returns all machines and ends the run. |
 | **Reset** | Clears the screen after a run has completed or been stopped. |
+| **Export report** | After a run, saves a text report: settings, all statistics, a table per machine, a table per customer and the full event log. |
+| **Customer tile** (click) | Selects that customer: the journey panel shows every step they took, and the log can be filtered to them. |
+| **All events / Failures only / Selected customer** | Filters the event log. |
 | **Auto-scroll / Clear log** | Follow the newest log lines, or empty the log view. |
 
 The window is laid out to follow a customer's journey from left to right, so someone watching the run can see where every customer is without reading the log:
 
 1. Header: scenario, run status (Idle, Running, Completed, Stopped) and the simulation clock.
 2. Flow strip: how many customers are at each step right now, in journey order: not arrived yet, waiting for a washer, washing, waiting for a dryer, drying, waiting to pay, paying, left. A red counter on the right shows customers currently waiting to retry after a failure. The counts come from the customers' real states and always add up to 50.
-3. Three stage columns, each in its own colour: (1) Washing in blue, (2) Drying in apricot, (3) Payment in lilac. Each column has its own queue at the top (the customers waiting for that step, longest wait first) and its machines underneath. A machine card shows its status badge (AVAILABLE, BUSY, FAILED, OFFLINE), who is using it, the time left and a progress bar. A failed machine turns red and counts down until it is back. In the congested scenario the payment column also shows what the owner is doing.
-4. All customers: one tile for each of the 50 customers. Tiles are dashed until the customer arrives, yellow while queuing (with the queue they are in), solid blue/apricot/lilac while using a washer/dryer/payment point (with the machine number), red while waiting to retry after a failure, and green once they have left.
-5. Statistics: the four required statistics at the top, diagnostics below them.
-6. Bottom tabs: the event log (wall-clock time, simulation time, customer, the thread that did the work, and the event) and the customer table (thread name, state, resource and timings for every arrived customer).
+3. Three stage columns sharing the main width: (1) Washing, (2) Drying, (3) Payment, each in its own colour. Each column shows how many machines are busy and the average queue wait so far, its own queue (the customers waiting for that step, longest wait first) and its machines. The machines stretch to fill the column, so the dryer and kiosk columns have no empty space. A machine card shows its status badge (AVAILABLE, BUSY, FAILED, OFFLINE), who is using it or who used it last, the time left, a progress bar, and how many cycles it has done, how many times it failed and how busy it has been. A failed machine turns pure red and counts down until it is back. In the congested scenario the payment column also shows what the owner is doing.
+4. All customers: a compact grid with one tile per customer. Dashed until the customer arrives, amber while queuing (with the queue: "→ wash", "→ dry", "→ pay"), solid blue, apricot or lilac while using a machine (with its code, e.g. W3, D2, K1), red while waiting to retry after a failure, sand once they have left.
+5. Customer journey: click any tile to follow that customer. Every step is listed in order with its duration: arrival time, each queue, each machine, any failure and retry wait, and the total. It updates live.
+6. Statistics: the four required statistics in a 2 x 2 grid, with diagnostics below (failures, retries, longest queues, average queue waits, owner status).
+7. Bottom tabs: the event log (wall-clock time, simulation time, customer, the thread that did the work, and the event; filterable) and the customer table.
 
 ![Machine failure](docs/screenshots/machine-failure.png)
 
-*A kiosk failure in a normal run: Kiosk-01 is red and counting down to its reset, C11's tile shows it waiting to retry payment, and the flow strip counts one customer retrying.*
+*A washer failure early in a congested run: Washer-02 is pure red and counting down to its reset, C02's tile is red while the customer waits to retry, and the flow strip counts one customer retrying. The two kiosks are off for the day (white and dark grey).*
 
 ### Normal scenario
 
-Press **Start simulation**. Customers arrive every 0-3 seconds. A run takes about 1.5 minutes (test runs took 1:36, 1:23 and 1:32). When the last customer leaves, the panel switches to **Final statistics** and confirms that every machine is idle.
+Press **Start simulation**. Customers arrive every 0-3 seconds. A run takes about 1.5 minutes (test runs took between 1:15 and 1:36). When the last customer leaves, the panel switches to **Final statistics** and confirms that every machine is idle.
 
 ![Completed run](docs/screenshots/normal-completed.png)
 
@@ -118,6 +123,7 @@ laundry
 ├── service/      LaundrySimulation - lifecycle: start, completion, stop
 │                 StatisticsService - shared counters
 │                 EventLog          - structured event publishing
+│                 RunReport         - plain-text report for Export report
 ├── ui/           LaundryApp, Launcher, SimulationController and the view classes
 ├── util/         TimeFormat
 └── ConsoleRunner - headless runner
@@ -239,7 +245,7 @@ The brief leaves these points open. Each choice is a named value in `SimulationC
 
 All results below were produced in this environment (Linux, OpenJDK 21.0.12). Nothing is copied from expected output.
 
-### Automated tests (`./mvnw test`): 14 tests, all passing
+### Automated tests (`./mvnw test`): 16 tests, all passing
 
 The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50-customer run takes a few seconds. `LaundrySimulationTest` also replays each run's event log machine by machine and fails if a machine is ever acquired while someone else holds it, released by the wrong customer, or used while it is resetting.
 
@@ -256,6 +262,8 @@ The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50
 | 16, 17, 18 | Kiosks never used; queue reaches 30; owner called exactly once, before the desk is used | `congestedScenarioCallsOwnerWhenThirtyCustomersQueue` | Pass |
 | - | Invalid configuration rejected | `invalidConfigurationIsRejected` | Pass |
 | - | Congested run with fewer customers than the call threshold still completes (found in code review) | `smallCongestedRunStillCompletes` | Pass |
+| - | Per-machine cycle and failure counts add up to the run totals; every customer's journey visits washer, dryer and payment in order and its failure steps match the log | `machineCountersJourneysAndWaitTimesMatchTheRun` | Pass |
+| - | Exported report contains the required statistics, every machine, all 50 customer threads and the full log | `reportContainsRequiredStatisticsEveryMachineAndEveryCustomer` | Pass |
 
 The whole suite was also run 5 times in a row to look for timing-dependent failures: all 13 tests at that point passed in every run. A 14th test was added after the code review (below).
 
@@ -268,6 +276,7 @@ A code review of the finished source found two bugs, both fixed and retested. A 
 | Console, normal | 1:36.0 | 50 / 50 | 10.71 s | 6 / 6 | 4 / 4 | 3 | 1 | yes |
 | GUI, normal | 1:22.8 | 50 / 50 | 11.3 s | 6 / 6 | 4 / 4 | 3 | 2 | yes |
 | GUI, normal (final layout) | 1:32.1 | 50 / 50 | 11.9 s | 6 / 6 | 4 / 4 | 1 | 3 | yes |
+| GUI, normal (final design) | 1:14.8 | 50 / 50 | 12.4 s | 6 / 6 | 4 / 4 | 2 | 4 | yes |
 | GUI, congested | 2:10.6 | 50 / 50 | 59.0 s | 6 / 6 | 4 / 4 | 2 | 0 (kiosks offline) | yes |
 
 In the congested GUI run, `Customer-30-Thread` called the owner at 00:51.5 when 30 customers were queued. The desk opened at 00:54.5.
@@ -281,6 +290,8 @@ In the congested GUI run, `Customer-30-Thread` called the owner at 00:51.5 when 
 | 13 | Resizing the window during a run | Window redrew straight away and the clock kept running |
 | - | Reset, then a new run | Worked; the second run started cleanly |
 | - | Closing the window during a congested run (10 customer threads alive), packaged jar | `stop()` ran from `Application.stop()`, the log showed "resources idle: yes", and the JVM exited 93 ms after the close |
+| - | Export report through the real save dialog after a completed run | A 52 KB text file was written; its statistics (50 / 50, 12.36 s, 6 / 6, 4 / 4) and machine table matched the screen |
+| - | Clicking customer tiles during a run | The journey panel switched customer and kept updating live |
 | - | Packaged jar (`java -jar target/smart-laundry-simulation.jar`) | Starts and runs both scenarios; the screenshots above were taken from it |
 
 ## Requirement checklist
@@ -346,11 +357,11 @@ smart-laundry-simulation/
     │   ├── config/      SimulationConfig, DurationRange, Scenario
     │   ├── model/       Customer, states, events, snapshots
     │   ├── concurrency/ MachinePool, CustomerTask, OwnerTask
-    │   ├── service/     LaundrySimulation, StatisticsService, EventLog
+    │   ├── service/     LaundrySimulation, StatisticsService, EventLog, RunReport
     │   ├── ui/          LaundryApp, Launcher, SimulationController, FlowStrip, StageColumn,
-    │   │                MachineCard, CustomerBoard, CustomerStage, StatisticsPanel,
-    │   │                CustomerTable, EventLogPanel
+    │   │                MachineCard, CustomerBoard, JourneyPanel, CustomerStage,
+    │   │                StatisticsPanel, CustomerTable, EventLogPanel
     │   └── util/        TimeFormat
-    ├── main/resources/  styles/app.css, fonts/ (Inter + licence)
+    ├── main/resources/  styles/app.css, fonts/ (Inter, Plus Jakarta Sans, JetBrains Mono + licences)
     └── test/java/laundry/  MachinePoolTest, LaundrySimulationTest
 ```
