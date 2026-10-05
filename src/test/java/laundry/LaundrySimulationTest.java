@@ -214,6 +214,16 @@ class LaundrySimulationTest {
         assertNoMachineSharedOrUsedWhileFailed(events);
     }
 
+    // Review finding: with fewer customers than the call threshold the run used to hang at payment.
+    @Test
+    void smallCongestedRunStillCompletes() throws Exception {
+        Run run = runToEnd(SimulationConfig.builder().scenario(Scenario.CONGESTED).customerCount(10)
+                .timeScale(FAST).build());
+        assertEquals(LaundrySimulation.Phase.COMPLETED, run.simulation().phase());
+        assertEquals(10, run.stats().customersServed());
+        assertEquals(10, run.simulation().ownerCalledAtQueueLength());
+    }
+
     @Test
     void normalScenarioDoesNotInvolveTheOwner() throws Exception {
         LaundrySimulation simulation = new LaundrySimulation(SimulationConfig.standard());

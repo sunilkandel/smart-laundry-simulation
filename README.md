@@ -229,7 +229,7 @@ The brief leaves these points open. Each choice is a named value in `SimulationC
 
 All results below were produced in this environment (Linux, OpenJDK 21.0.12). Nothing is copied from expected output.
 
-### Automated tests (`./mvnw test`): 13 tests, all passing
+### Automated tests (`./mvnw test`): 14 tests, all passing
 
 The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50-customer run takes a few seconds. `LaundrySimulationTest` also replays each run's event log machine by machine and fails if a machine is ever acquired while someone else holds it, released by the wrong customer, or used while it is resetting.
 
@@ -245,8 +245,11 @@ The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50
 | 15 | No machine occupied after completion | checked in every full run | Pass |
 | 16, 17, 18 | Kiosks never used; queue reaches 30; owner called exactly once, before the desk is used | `congestedScenarioCallsOwnerWhenThirtyCustomersQueue` | Pass |
 | - | Invalid configuration rejected | `invalidConfigurationIsRejected` | Pass |
+| - | Congested run with fewer customers than the call threshold still completes (found in code review) | `smallCongestedRunStillCompletes` | Pass |
 
-The whole suite was also run 5 times in a row to look for timing-dependent failures: all 13 tests passed in every run.
+The whole suite was also run 5 times in a row to look for timing-dependent failures: all 13 tests at that point passed in every run. A 14th test was added after the code review (below).
+
+A code review of the finished source found two bugs, both fixed and retested. A congested run with fewer than 30 customers could never call the owner and hung; the owner is now called at 30 or at the total customer count, whichever is smaller. Stopping the console runner with Ctrl+C or SIGTERM printed a stack trace instead of the report; the report is now printed by the thread that ends the run. Checked with SIGTERM: the report printed and every machine was idle.
 
 ### Real-time runs (time scale 1.0)
 

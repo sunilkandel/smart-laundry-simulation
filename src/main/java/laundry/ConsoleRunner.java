@@ -27,15 +27,23 @@ public final class ConsoleRunner {
         LaundrySimulation simulation = new LaundrySimulation(config);
         CountDownLatch finished = new CountDownLatch(1);
         simulation.events().addListener(event -> System.out.println(event.toLogLine()));
-        simulation.onFinished(phase -> finished.countDown());
+        // The report is printed by whichever thread ends the run. On Ctrl+C that is the shutdown hook,
+        // and the JVM may halt as soon as the hook returns, before main could print anything.
+        simulation.onFinished(phase -> {
+            printReport(simulation);
+            finished.countDown();
+        });
         // Ctrl+C stops the threads cleanly instead of killing them in the middle of a cycle.
         Thread shutdownHook = new Thread(simulation::stop, "Shutdown-Hook");
         Runtime.getRuntime().addShutdownHook(shutdownHook);
 
         simulation.start();
         finished.await();
-        Runtime.getRuntime().removeShutdownHook(shutdownHook);
-        printReport(simulation);
+        try {
+            Runtime.getRuntime().removeShutdownHook(shutdownHook);
+        } catch (IllegalStateException shutdownInProgress) {
+            // Ctrl+C: the hook is already running and has printed the report.
+        }
     }
 
     private static void printReport(LaundrySimulation simulation) {

@@ -148,7 +148,6 @@ public final class LaundrySimulation {
             return;
         }
         long lastCustomerDone = System.nanoTime();
-        stopOwnerIfStillWaiting();
         resetTimer.shutdown();
         try {
             resetTimer.awaitTermination(THREAD_JOIN_TIMEOUT_MS, TimeUnit.MILLISECONDS);
@@ -199,16 +198,6 @@ public final class LaundrySimulation {
                 "Simulation stopped: %d arrived, %d served, resources idle: %s",
                 stats.arrived(), stats.servedTotals().served(), allResourcesIdle() ? "yes" : "NO"));
         notifyFinished(Phase.STOPPED);
-    }
-
-    private void stopOwnerIfStillWaiting() {
-        // In a very small test run the queue may never reach the threshold; the owner then must not wait forever.
-        for (Thread thread : threads) {
-            if (thread.getName().equals("Owner-Thread")) {
-                thread.interrupt();
-                joinQuietly(thread);
-            }
-        }
     }
 
     private Thread startThread(String name, Runnable body) {

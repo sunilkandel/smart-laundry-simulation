@@ -27,17 +27,21 @@ public final class OwnerTask implements Runnable {
     private final AtomicBoolean callPlaced = new AtomicBoolean();
     private volatile OwnerStatus status = OwnerStatus.NOT_CALLED;
     private volatile int queueLengthWhenCalled;
+    private final int callThreshold;
 
     public OwnerTask(SimulationConfig config, MachinePool payments, EventLog log) {
         this.config = config;
         this.payments = payments;
         this.log = log;
+        // With fewer customers than the threshold the queue could never reach it and everyone would
+        // wait forever, so the owner is called once every customer is queuing.
+        this.callThreshold = Math.min(config.ownerCallQueueLength(), config.customerCount());
     }
 
     /** Payment-pool queue observer; runs on the customer thread that just joined the queue. */
     public void onPaymentQueueChanged(int queueLength) {
         // compareAndSet makes sure the owner is called once, even if two customers reach 30 together.
-        if (queueLength >= config.ownerCallQueueLength() && callPlaced.compareAndSet(false, true)) {
+        if (queueLength >= callThreshold && callPlaced.compareAndSet(false, true)) {
             queueLengthWhenCalled = queueLength;
             log.publish(SUBJECT, EventType.OWNER, null, queueLength
                     + " customers are waiting at the broken kiosks, calling the owner");
