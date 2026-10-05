@@ -1,0 +1,341 @@
+# Smart Laundry Facility Simulation
+
+Individual assignment for **Concurrent Programming (CT074-3-2)** at Asia Pacific University.
+
+The program simulates a self-service laundromat with 6 washing machines, 4 dryers and 2 payment kiosks. 50 customers arrive at random times, and each customer is a separate Java thread. Customers compete for the machines, wait when everything is busy, deal with machine failures and pay before they leave. A JavaFX window shows the simulation as it runs. Every value on screen is read from the running threads; nothing is a scripted animation.
+
+![Running simulation](docs/screenshots/normal-running.png)
+
+## Contents
+
+- [Requirements](#requirements)
+- [Technologies](#technologies)
+- [How to build and run](#how-to-build-and-run)
+- [Using the application](#using-the-application)
+- [Architecture](#architecture)
+- [How the concurrency works](#how-the-concurrency-works)
+- [Assumptions](#assumptions)
+- [Testing performed](#testing-performed)
+- [Requirement checklist](#requirement-checklist)
+- [Known limitations](#known-limitations)
+- [Troubleshooting](#troubleshooting)
+- [Project structure](#project-structure)
+
+## Requirements
+
+| Tool | Version | Notes |
+|------|---------|-------|
+| JDK | 21 (LTS) | Tested with OpenJDK 21.0.12 on Linux |
+| Maven | 3.9.16 | Bundled through the Maven Wrapper (`mvnw`, `mvnw.cmd`), so no separate install is needed |
+| JavaFX | 21.0.6 (LTS) | Downloaded by Maven |
+| AtlantaFX | 2.0.1 | Theme library, downloaded by Maven |
+
+An internet connection is needed the first time, so Maven can download its dependencies.
+
+## Technologies
+
+- **Java 21**, using only `java.util.concurrent` for the concurrency: `Thread`, `Semaphore`, `ReentrantLock`, `synchronized`, `AtomicInteger`, `CountDownLatch`, `ScheduledThreadPoolExecutor`, `ConcurrentLinkedQueue` and `CopyOnWriteArrayList`.
+- **JavaFX 21** for the window.
+- **[AtlantaFX](https://github.com/mkpaz/atlantafx) Primer Light** as the visual theme. It is an open-source JavaFX port of GitHub's Primer design system, which gives a neutral, information-dense look. A small stylesheet (`src/main/resources/styles/app.css`) adds the machine cards and colours states using Primer's tokens: green for available, blue for busy, amber for waiting and red for failed.
+- **Inter** font, bundled under the SIL Open Font License (`src/main/resources/fonts`).
+- **JUnit 5** for the automated tests.
+
+## How to build and run
+
+All commands are run from the project folder. On Windows use `mvnw.cmd` instead of `./mvnw`.
+
+```bash
+# compile and run all automated tests
+./mvnw test
+
+# start the JavaFX application
+./mvnw javafx:run
+
+# build one runnable jar (target/smart-laundry-simulation.jar)
+./mvnw package
+java -jar target/smart-laundry-simulation.jar
+```
+
+If the project sits on a drive that does not keep the executable bit (NTFS or FAT on Linux), run the wrapper through the shell: `sh mvnw javafx:run`.
+
+The simulation can also run without the window and print every event to the console:
+
+```bash
+./mvnw compile
+java -cp target/classes laundry.ConsoleRunner             # normal day
+java -cp target/classes laundry.ConsoleRunner congested   # bonus scenario
+```
+
+The packaged jar contains the JavaFX libraries for the operating system it was built on. To run it on another OS, build it on that OS.
+
+## Using the application
+
+| Control | What it does |
+|---------|--------------|
+| **Start simulation** | Starts the normal day with 50 customers. It is disabled while a run is in progress, so there can never be two sets of customers. |
+| **Run congested scenario** | Starts the bonus scenario: both kiosks are broken for the day. |
+| **Stop** | Interrupts every simulation thread, returns all machines and ends the run. |
+| **Reset** | Clears the screen after a run has completed or been stopped. |
+| **Auto-scroll / Clear log** | Follow the newest log lines, or empty the log view. |
+
+The window has four areas:
+
+1. Header: scenario, run status (Idle, Running, Completed, Stopped) and the simulation clock.
+2. Laundry floor: one card per machine with its status badge (AVAILABLE, BUSY, FAILED, OFFLINE), the customer using it, a progress bar and the time left. Under each group is the live queue of waiting customers, longest wait first.
+3. Statistics and customer table: the four required statistics at the top, diagnostics below them, then one row per arrived customer showing thread name, state, resource and timings.
+4. Event log: each line shows wall-clock time, simulation time, the customer, the thread that did the work, and the event.
+
+### Normal scenario
+
+Press **Start simulation**. Customers arrive every 0-3 seconds. A run takes about 1.5 minutes: the first test run took 1:36 and the second 1:23. When the last customer leaves, the panel switches to **Final statistics** and confirms that every machine is idle.
+
+### Bonus: congested scenario
+
+Press **Run congested scenario**. Both kiosks show OFFLINE, so customers who finish drying queue at the payment area and the queue really grows. When the 30th customer joins it, that customer's thread calls the owner. You can see this in the log as `[Owner] [Customer-30-Thread] 30 customers are waiting ...`. The owner thread then travels in (3 s) and opens the **Owner-Desk**, a manual payment point that serves one customer at a time. The run takes a little over 2 minutes.
+
+![Congested scenario](docs/screenshots/congested-owner-called.png)
+
+## Architecture
+
+```
+laundry
+├── config/       SimulationConfig (all numbers in one place), DurationRange, Scenario
+├── model/        Customer, CustomerState, MachineStatus, MachineType, OwnerStatus,
+│                 SimulationEvent, EventType, plus immutable snapshot records for the UI
+├── concurrency/  MachinePool   - the resource manager (washers, dryers, payment points)
+│                 CustomerTask  - what one customer thread does
+│                 OwnerTask     - the owner thread in the congested scenario
+├── service/      LaundrySimulation - lifecycle: start, completion, stop
+│                 StatisticsService - shared counters
+│                 EventLog          - structured event publishing
+├── ui/           LaundryApp, Launcher, SimulationController and the view classes
+├── util/         TimeFormat
+└── ConsoleRunner - headless runner
+```
+
+The core (`config`, `model`, `concurrency`, `service`) does not import JavaFX. The same code runs the GUI, the console runner and the tests.
+
+### Threads in one run
+
+| Thread | Count | Job |
+|--------|-------|-----|
+| `Arrival-Generator` | 1 | Waits a random 0-3 s, creates the next customer and starts its thread |
+| `Customer-NN-Thread` | 50 | Runs one customer: wash, dry, pay, leave |
+| `Owner-Thread` | 1 (congested only) | Waits for the call, travels in, opens the desk |
+| `Machine-Reset-Timer` | 1 | Brings failed machines back after their reset time |
+| `Simulation-Monitor` | 1 | Waits for all 50 customers, then closes the run and reports |
+| `Stop-Request` | 1 (when Stop is pressed) | Runs the stop sequence off the JavaFX thread |
+
+Every log line names the thread that produced it. That makes it possible to check that no thread ever acts on behalf of another customer.
+
+## How the concurrency works
+
+### Customer threads
+
+Each customer is a `Thread` named `Customer-NN-Thread`, running `CustomerTask` (`concurrency/CustomerTask.java`). The customer does all of their own work: queuing, taking a machine, sleeping for the cycle and releasing the machine.
+
+### Resource management: Semaphore + ReentrantLock (`concurrency/MachinePool.java`)
+
+One `MachinePool` class manages each group of machines. It combines two tools because each solves a different problem:
+
+- A **fair `Semaphore`** with one permit per working machine limits how many customers can hold a machine. When all six washers are busy, the seventh customer blocks in `acquire()`. Fairness means machines are handed out in arrival order, so a customer cannot be overtaken forever.
+- A **`ReentrantLock`** guards the state of each machine. A permit only says *some* machine is free, not which one. Finding a free washer, marking it BUSY and recording the customer must happen as one atomic step, otherwise two customers could pick the same washer. The lock makes that step atomic, and releasing a machine is atomic the same way.
+
+```java
+freeMachines.acquire();          // wait for capacity; no lock is held while waiting
+lock.lock();
+try {
+    Machine machine = firstAvailable();
+    machine.status = MachineStatus.BUSY;
+    machine.occupant = customer;
+    busy++;
+    peakBusy = Math.max(peakBusy, busy);
+    return machine;
+} finally {
+    lock.unlock();
+}
+```
+
+The lock is held only for these few lines of bookkeeping. During the 4-6 second wash the customer sleeps without any lock, which is why several machines visibly run at the same time. A permit is released only *after* its machine is marked AVAILABLE, so a customer holding a permit always finds a free machine. A machine can also only be released by the customer who holds it; any other attempt throws an exception instead of silently corrupting the state.
+
+### Atomic statistics (`service/StatisticsService.java`)
+
+Independent counters such as failures, retries and arrivals are `AtomicInteger`s, because each update is a single read-modify-write. "Customers served" and "total time" are different. The average needs both values from the same moment, and two separate atomics could be read in between one customer's two updates. They are therefore updated and read together under one lock:
+
+```java
+public void recordServed(long totalNanos) {
+    synchronized (servedLock) {
+        served++;
+        totalServiceNanos += totalNanos;
+    }
+}
+```
+
+Peak washer and dryer use is updated inside the pool's lock, in the same step that marks a machine busy, so the recorded maximum is the true maximum. It can never exceed 6 or 4, because the semaphore makes that impossible.
+
+Times are measured with `System.nanoTime()`, a monotonic clock, from the moment a customer arrives until their payment succeeds.
+
+### Failures and retries
+
+Each wash has a 5% chance of failing. The failure happens at a random point between 10% and 90% of the cycle, and the wash is not counted. The customer releases the washer straight away rather than holding it while they wait. The washer shows FAILED and stays out of use for a 2 s reset, while the customer waits 1 s and queues again for any washer.
+
+Each payment has a 5% chance of a kiosk failure. The payment is not counted, and the kiosk is released and resets for 1.5 s. The customer waits 2 s, as the brief requires, then tries again. A customer counts as served only after a successful payment.
+
+Every machine is released in a `finally` block, so it comes back on every path: success, failure or interruption.
+
+### Deadlock safety
+
+Using the four deadlock conditions from the lectures:
+
+Machines are serially reusable resources, but a customer never holds one machine while waiting for another. The washer is released before the customer queues for a dryer, and the dryer before the kiosk. Without incremental acquisition there is no wait-for cycle, so the run cannot deadlock.
+
+No lock is held while a thread waits on a semaphore or sleeps, which rules out the nested-monitor problem. Failed machines come back through the reset timer even if the run is stopped, so capacity is never lost for good.
+
+### Interrupts and shutdown
+
+`InterruptedException` is never swallowed. A thread that is interrupted while waiting or sleeping restores its interrupt flag, marks the customer as stopped and ends. The `finally` block has already returned any machine. `stop()` interrupts the arrival generator first, so no new customers can appear, then interrupts every other thread, joins them and resets any failed machines. The automated tests and a live check of the running app confirm that no simulation thread is left alive afterwards.
+
+### Start / stop / completion races
+
+The run's phase is an `AtomicReference<Phase>`. `start()` only works with `compareAndSet(READY, RUNNING)`, so a second start throws an exception. Completion and Stop both try `compareAndSet(RUNNING, …)`, and whichever arrives first wins.
+
+### The bonus owner (`concurrency/OwnerTask.java`)
+
+The owner thread waits on a `CountDownLatch`. Each time a customer joins the payment queue, the pool reports the new length. When it reaches 30, an `AtomicBoolean.compareAndSet` makes sure the owner is called exactly once, even if two customers join at the same moment, and the latch opens.
+
+### JavaFX thread rules (`ui/SimulationController.java`)
+
+Simulation threads never touch a JavaFX control. They only:
+
+1. add events to a `ConcurrentLinkedQueue`, and
+2. report the end of the run through `Platform.runLater`.
+
+A `Timeline` on the JavaFX thread runs every 100 ms. It empties the queue into the log and reads snapshots of machines (taken under each pool's lock), customers and statistics. Polling at a fixed rate keeps the screen in step with the real state without sending the FX thread hundreds of separate `runLater` calls. The JavaFX thread never sleeps, joins or waits for a machine. Stop runs on its own `Stop-Request` thread because it joins the simulation threads.
+
+## Assumptions
+
+The brief leaves these points open. Each choice is a named value in `SimulationConfig`:
+
+1. The first customer also arrives after a random 0-3 s gap.
+2. A washer fails at a random point between 10% and 90% of the cycle. The wash restarts from the beginning on a new attempt, with a new random duration.
+3. A failed washer is out of use for 2 s while it resets, and the customer waits 1 s before queuing again. They rejoin the back of the queue and get no priority.
+4. A failed kiosk resets for 1.5 s, and the customer retries after 2 s (from the brief).
+5. Dryers do not fail, because the brief only mentions washer and kiosk failures.
+6. In the congested scenario, customers keep arriving and washing even though nobody can pay. The owner arrives 3 s after the call and serves payments at a desk that does not fail.
+7. "Payment queue" means customers waiting for a payment point, not those already paying.
+8. Total time per customer is measured from arrival to successful payment.
+
+## Testing performed
+
+All results below were produced in this environment (Linux, OpenJDK 21.0.12). Nothing is copied from expected output.
+
+### Automated tests (`./mvnw test`): 13 tests, all passing
+
+The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50-customer run takes a few seconds. `LaundrySimulationTest` also replays each run's event log machine by machine and fails if a machine is ever acquired while someone else holds it, released by the wrong customer, or used while it is resetting.
+
+| # | Test (brief's test list) | Where | Result |
+|---|--------------------------|-------|--------|
+| 1, 9 | Normal 50-customer run completes; every customer COMPLETED | `normalRunServesEveryCustomerExactlyOnce` | Pass |
+| 2, 3, 4 | All 6 washers, all 4 dryers and both kiosks occupied at once | `burstArrivalsSaturateEveryResourceWithoutExceedingCapacity` | Pass (peaks exactly 6 / 4 / 2) |
+| 5, 6, 7, 8 | Washer and kiosk failures (30% rate in the test), retries, never counted as success | `failuresAreRetriedAndNeverCountedAsSuccess` | Pass |
+| 10 | Statistics consistent (average = mean of each customer's time, at least the minimum possible) | `averageTimeIsComputedFromRealCustomerTimes` | Pass |
+| 11 | Second start rejected | `startingTwiceIsRejected` | Pass |
+| 12 | Stop leaves no live thread and no occupied machine | `stopReleasesResourcesAndLeavesNoThreads` | Pass |
+| 14 | Capacity never exceeded; 24 threads × 300 cycles on a 3-machine pool | `MachinePoolTest` (4 tests) | Pass |
+| 15 | No machine occupied after completion | checked in every full run | Pass |
+| 16, 17, 18 | Kiosks never used; queue reaches 30; owner called exactly once, before the desk is used | `congestedScenarioCallsOwnerWhenThirtyCustomersQueue` | Pass |
+| - | Invalid configuration rejected | `invalidConfigurationIsRejected` | Pass |
+
+The whole suite was also run 5 times in a row to look for timing-dependent failures: all 13 tests passed in every run.
+
+### Real-time runs (time scale 1.0)
+
+| Run | Duration | Served | Avg time | Max washers | Max dryers | Washer failures | Kiosk failures | Machines idle at end |
+|-----|----------|--------|----------|-------------|------------|-----------------|----------------|----------------------|
+| Console, normal | 1:36.0 | 50 / 50 | 10.71 s | 6 / 6 | 4 / 4 | 3 | 1 | yes |
+| GUI, normal | 1:22.8 | 50 / 50 | 11.3 s | 6 / 6 | 4 / 4 | 3 | 2 | yes |
+| GUI, congested | 2:10.6 | 50 / 50 | 59.0 s | 6 / 6 | 4 / 4 | 2 | 0 (kiosks offline) | yes |
+
+In the congested GUI run, `Customer-30-Thread` called the owner at 00:51.5 when 30 customers were queued. The desk opened at 00:54.5.
+
+### Manual GUI checks
+
+| # | Check | Result |
+|---|-------|--------|
+| 11 | Pressing Start twice quickly | Only one "Simulation started" event; buttons disabled while running |
+| 12 | Stop during a congested run, then inspect the JVM threads (`jcmd <pid> Thread.print`) | 39 customer threads before, **0** simulation threads after; all machines idle |
+| 13 | Resizing the window during a run | Window redrew straight away and the clock kept running |
+| - | Reset, then a new run | Worked; the second run started cleanly |
+| - | Closing the window during a congested run (10 customer threads alive), packaged jar | `stop()` ran from `Application.stop()`, the log showed "resources idle: yes", and the JVM exited 93 ms after the close |
+| - | Packaged jar (`java -jar target/smart-laundry-simulation.jar`) | Starts and runs both scenarios; the screenshots above were taken from it |
+
+## Requirement checklist
+
+**Basic requirements**
+
+| Requirement | Status | Where |
+|-------------|--------|-------|
+| Each customer is a thread | Done | `LaundrySimulation.generateArrivals`, `CustomerTask` |
+| Random arrival every 0-3 s | Done | `LaundrySimulation.generateArrivals` |
+| Wait when all 6 washers are busy; wash 4-6 s | Done | `MachinePool.acquire`, `CustomerTask.wash` |
+| Wait for one of 4 dryers; dry 3-5 s | Done | `CustomerTask.dry` |
+| Pay at one of 2 kiosks; 1-2 s | Done | `CustomerTask.pay` |
+
+**Additional requirements**
+
+| Requirement | Status | Where |
+|-------------|--------|-------|
+| Synchronized access to washers, dryers, kiosks (Semaphore / ReentrantLock / synchronized) | Done | `MachinePool`, `StatisticsService` |
+| 5% washer failure mid-cycle, customer waits and retries | Done | `CustomerTask.useMachine`, `MachinePool.releaseAfterFailure` |
+| 5% kiosk failure, retry after 2 s | Done | `CustomerTask.pay` |
+| Total served, average time, max concurrent washers and dryers | Done | `StatisticsService`, `MachinePool.peakBusy` |
+| Machines visibly operating at the same time | Done | Machine cards and the interleaved event log |
+| Simulation runs about 60 s | Partly, see limitations | Runs take about 1.5 min |
+
+**Bonus requirements**
+
+| Requirement | Status | Where |
+|-------------|--------|-------|
+| Both kiosks down for the day; owner called at 30 queued | Done | `OwnerTask`, congested scenario |
+| GUI showing activity in the laundromat | Done | `laundry.ui` |
+
+## Known limitations
+
+- Run length: the brief asks for about 60 seconds but also for arrivals every 0-3 s. 50 customers at an average gap of 1.5 s take about 75 s just to arrive, so with the required timings a run lasts about 1.5 minutes (2+ minutes congested). This matches the brief's other statement that a run should take 1-2 minutes. The arrival timing was not changed to hit 60 s.
+- Waiting room size: the brief gives no limit, so any number of customers can wait.
+- Queue order on screen: the queue line lists waiting customers from longest wait to shortest. The fair semaphore serves threads in the order they joined the queue, which is the same order in practice. The display comes from each customer's own state, because the semaphore's internal queue is not readable.
+- There is no Pause button. Pausing would need every sleeping customer thread to stop its clock, and the brief does not ask for it, so I left it out rather than add an unsafe version.
+- The packaged jar is platform specific (it contains JavaFX native libraries for the build OS).
+- The GUI was tested on Linux (X11/XFCE). Windows and macOS were not tested in this environment.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---------|-----|
+| `./mvnw: Permission denied` | Run `sh mvnw ...`, or `chmod +x mvnw` |
+| `JAVA_HOME` not set / wrong Java | Point `JAVA_HOME` at a JDK 21 install; `java -version` must report 21 or later |
+| `Error: JavaFX runtime components are missing` | Start the app with `./mvnw javafx:run` or the packaged jar, not by running `LaundryApp` directly with plain `java` |
+| `Unsupported JavaFX configuration: classes were loaded from 'unnamed module'` | A harmless warning from running JavaFX on the classpath; the app works normally |
+| Window opens with a different font | Inter failed to load; the app logs a warning and uses the system font |
+| Dependencies fail to download | Check the internet connection or proxy; Maven needs Maven Central the first time |
+
+## Project structure
+
+```
+smart-laundry-simulation/
+├── pom.xml                       Maven build (JavaFX, AtlantaFX, JUnit, shade, javafx plugin)
+├── mvnw, mvnw.cmd, .mvn/         Maven Wrapper
+├── docs/screenshots/             Screenshots of real runs
+└── src/
+    ├── main/java/laundry/
+    │   ├── ConsoleRunner.java
+    │   ├── config/      SimulationConfig, DurationRange, Scenario
+    │   ├── model/       Customer, states, events, snapshots
+    │   ├── concurrency/ MachinePool, CustomerTask, OwnerTask
+    │   ├── service/     LaundrySimulation, StatisticsService, EventLog
+    │   ├── ui/          LaundryApp, Launcher, SimulationController, MachineCard,
+    │   │                MachineSection, StatisticsPanel, CustomerTable, EventLogPanel
+    │   └── util/        TimeFormat
+    ├── main/resources/  styles/app.css, fonts/ (Inter + licence)
+    └── test/java/laundry/  MachinePoolTest, LaundrySimulationTest
+```

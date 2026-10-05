@@ -41,10 +41,6 @@ public final class Customer {
         return arrivalNanos;
     }
 
-    public CustomerState state() {
-        return status.state();
-    }
-
     public void moveTo(CustomerState state, String resource) {
         long now = System.nanoTime();
         if (state.isTerminal()) {
