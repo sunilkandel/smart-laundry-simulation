@@ -20,6 +20,9 @@ import laundry.util.TimeFormat;
  */
 final class MachineCard extends VBox {
 
+    /** Fixed card width (matches app.css) so sections can size their grids. */
+    static final double WIDTH = 190;
+
     private static final PseudoClass AVAILABLE = PseudoClass.getPseudoClass("available");
     private static final PseudoClass BUSY = PseudoClass.getPseudoClass("busy");
     private static final PseudoClass FAILED = PseudoClass.getPseudoClass("failed");
@@ -57,7 +60,7 @@ final class MachineCard extends VBox {
         pseudoClassStateChanged(BUSY, status == MachineStatus.BUSY);
         pseudoClassStateChanged(FAILED, status == MachineStatus.FAILED);
         pseudoClassStateChanged(OFFLINE, status == MachineStatus.OUT_OF_SERVICE);
-        badge.setText(status.label().toUpperCase());
+        badge.setText(status == MachineStatus.OUT_OF_SERVICE ? "OFFLINE" : status.label().toUpperCase());
 
         switch (status) {
             case BUSY -> {
@@ -66,7 +69,7 @@ final class MachineCard extends VBox {
                 progress.setProgress(machine.progress());
             }
             case FAILED -> {
-                occupant.setText("Failed during " + machine.customerId());
+                occupant.setText("Failed: " + machine.customerId());
                 detail.setText("Resetting · " + TimeFormat.seconds(machine.remainingMs()));
                 progress.setProgress(machine.progress());
             }

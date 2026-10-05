@@ -1,15 +1,18 @@
 package laundry.ui;
 
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import javafx.beans.Observable;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.SortedList;
 import javafx.css.PseudoClass;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
@@ -22,11 +25,12 @@ import laundry.model.CustomerSnapshot;
 import laundry.model.CustomerState;
 import laundry.util.TimeFormat;
 
-/** Table of customers who have arrived, with their live state. Updated only on the FX thread. */
+/** Customers who have arrived, still-active ones first, with their live state. Updated only on the FX thread. */
 final class CustomerTable extends TableView<CustomerTable.Row> {
 
     /** Property-backed row so cells update in place instead of the whole table being rebuilt. */
     static final class Row {
+        private final int number;
         private final String id;
         private final String thread;
         private final ObjectProperty<CustomerState> state = new SimpleObjectProperty<>();
@@ -35,6 +39,7 @@ final class CustomerTable extends TableView<CustomerTable.Row> {
         private final StringProperty total = new SimpleStringProperty();
 
         Row(CustomerSnapshot snapshot) {
+            number = snapshot.number();
             id = snapshot.id();
             thread = snapshot.threadName();
         }
@@ -42,16 +47,20 @@ final class CustomerTable extends TableView<CustomerTable.Row> {
         void update(CustomerSnapshot snapshot) {
             state.set(snapshot.state());
             resource.set(snapshot.resource() == null ? "—" : snapshot.resource());
-            inState.set(TimeFormat.seconds(snapshot.timeInStateMs()));
+            inState.set(snapshot.state().isTerminal() ? "—" : TimeFormat.seconds(snapshot.timeInStateMs()));
             total.set(TimeFormat.seconds(snapshot.totalTimeMs()));
         }
     }
 
-    private final ObservableList<Row> rows = FXCollections.observableArrayList();
+    // The extractor re-sorts a row when its state changes, keeping customers still in the laundry on top.
+    private final ObservableList<Row> rows = FXCollections.observableArrayList(row -> new Observable[] {row.state});
+    private final SortedList<Row> sortedRows = new SortedList<>(rows, Comparator
+            .comparing((Row row) -> row.state.get() != null && row.state.get().isTerminal())
+            .thenComparingInt(row -> row.number));
     private final Map<String, Row> rowsById = new HashMap<>();
 
     CustomerTable() {
-        setItems(rows);
+        setItems(sortedRows);
         getStyleClass().addAll(Styles.DENSE, Styles.STRIPED, Tweaks.EDGE_TO_EDGE, "customer-table");
         setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         setPlaceholder(new Label("No customers yet. Press Start to open the laundry."));

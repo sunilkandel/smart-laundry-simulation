@@ -26,7 +26,7 @@ public record SimulationConfig(
         double timeScale) {
 
     /** Name of the manual payment point the owner opens in the congested scenario. */
-    public static final String OWNER_COUNTER = "Owner-Counter";
+    public static final String OWNER_COUNTER = "Owner-Desk";
 
     public SimulationConfig {
         requirePositive(customerCount, "customerCount");

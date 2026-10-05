@@ -3,9 +3,11 @@ package laundry.ui;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.Separator;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import laundry.model.OwnerStatus;
@@ -47,16 +49,26 @@ final class StatisticsPanel extends VBox {
 
         GridPane diagnostics = new GridPane();
         diagnostics.getStyleClass().add("stats-secondary");
-        diagnostics.setHgap(14);
+        diagnostics.setHgap(10);
         diagnostics.setVgap(3);
         addPair(diagnostics, 0, 0, "Arrived", arrived);
         addPair(diagnostics, 0, 1, "In the laundry", inside);
-        addPair(diagnostics, 0, 2, "Max payment points in use", maxPayment);
+        addPair(diagnostics, 0, 2, "Retries", retries);
         addPair(diagnostics, 1, 0, "Washer failures", washerFailures);
         addPair(diagnostics, 1, 1, "Kiosk failures", kioskFailures);
-        addPair(diagnostics, 1, 2, "Retries", retries);
-        addPair(diagnostics, 2, 0, "Longest queue (W / D / P)", longestQueues);
-        addPair(diagnostics, 2, 1, "Owner", owner);
+        addPair(diagnostics, 1, 2, "Max payment points in use", maxPayment);
+        addPair(diagnostics, 2, 0, "Longest queues W / D / P", longestQueues);
+        Label ownerCaption = caption("Owner");
+        diagnostics.add(ownerCaption, 2, 2);
+        diagnostics.add(owner, 3, 2, 3, 1);
+        for (int column = 0; column < 6; column++) {
+            ColumnConstraints constraints = new ColumnConstraints();
+            constraints.setMinWidth(Region.USE_PREF_SIZE);
+            if (column % 2 == 1) {
+                constraints.setHgrow(Priority.ALWAYS);   // value columns take the spare width
+            }
+            diagnostics.getColumnConstraints().add(constraints);
+        }
 
         verdict.getStyleClass().add("stats-verdict");
         verdict.setWrapText(true);
@@ -81,7 +93,7 @@ final class StatisticsPanel extends VBox {
         OwnerStatus ownerStatus = simulation.ownerStatus();
         owner.setText(ownerStatus == OwnerStatus.NOT_NEEDED || ownerStatus == OwnerStatus.NOT_CALLED
                 ? ownerStatus.label()
-                : ownerStatus.label() + " (called at " + simulation.ownerCalledAtQueueLength() + " waiting)");
+                : ownerStatus.label() + " · called at " + simulation.ownerCalledAtQueueLength() + " waiting");
 
         LaundrySimulation.Phase phase = simulation.phase();
         boolean finished = phase == LaundrySimulation.Phase.COMPLETED || phase == LaundrySimulation.Phase.STOPPED;
@@ -105,9 +117,7 @@ final class StatisticsPanel extends VBox {
     }
 
     private static VBox primary(String caption, Label value) {
-        Label label = new Label(caption);
-        label.getStyleClass().add("stat-caption");
-        VBox box = new VBox(2, label, value);
+        VBox box = new VBox(2, caption(caption), value);
         box.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(box, Priority.ALWAYS);
         box.setMaxWidth(Double.MAX_VALUE);
@@ -120,11 +130,16 @@ final class StatisticsPanel extends VBox {
         return separator;
     }
 
-    private static void addPair(GridPane grid, int row, int pair, String caption, Label value) {
-        Label label = new Label(caption);
-        label.getStyleClass().add("stat-caption");
-        grid.add(label, pair * 2, row);
+    private static void addPair(GridPane grid, int row, int pair, String text, Label value) {
+        grid.add(caption(text), pair * 2, row);
         grid.add(value, pair * 2 + 1, row);
+    }
+
+    private static Label caption(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("stat-caption");
+        label.setMinWidth(Region.USE_PREF_SIZE);
+        return label;
     }
 
     private static Label primaryValue() {
@@ -136,6 +151,7 @@ final class StatisticsPanel extends VBox {
     private static Label secondaryValue() {
         Label label = new Label();
         label.getStyleClass().add("stat-value");
+        label.setMinWidth(Region.USE_PREF_SIZE);
         return label;
     }
 }

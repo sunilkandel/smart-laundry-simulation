@@ -4,10 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 
-import javafx.geometry.Pos;
+import javafx.css.PseudoClass;
 import javafx.scene.control.Label;
-import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
@@ -19,6 +17,8 @@ import laundry.model.MachineStatus;
 final class MachineSection extends VBox {
 
     private static final int MAX_QUEUE_IDS_SHOWN = 10;
+    private static final double TILE_GAP = 8;
+    private static final PseudoClass WAITING = PseudoClass.getPseudoClass("waiting");
 
     private final Label usage = new Label();
     private final Label queue = new Label();
@@ -31,17 +31,21 @@ final class MachineSection extends VBox {
         Label heading = new Label(title);
         heading.getStyleClass().add("section-title");
         usage.getStyleClass().add("section-meta");
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox header = new HBox(8, heading, spacer, usage);
-        header.setAlignment(Pos.BASELINE_LEFT);
+        VBox header = new VBox(1, heading, usage);
+
+        tiles.setPrefColumns(columns);
+        tiles.setHgap(TILE_GAP);
+        tiles.setVgap(TILE_GAP);
+        // Never squeeze the grid into fewer columns than designed; the floor scrolls instead.
+        double gridWidth = columns * MachineCard.WIDTH + (columns - 1) * TILE_GAP;
+        tiles.setMinWidth(gridWidth);
+        tiles.setPrefWidth(gridWidth);
 
         queue.getStyleClass().add("queue-line");
         queue.setWrapText(true);
-
-        tiles.setPrefColumns(columns);
-        tiles.setHgap(8);
-        tiles.setVgap(8);
+        queue.setPrefWidth(gridWidth);
+        queue.setMaxWidth(gridWidth);
+        setMinWidth(Region.USE_PREF_SIZE);
         getChildren().addAll(header, tiles, queue);
     }
 
@@ -63,9 +67,10 @@ final class MachineSection extends VBox {
                 inService++;
             }
         }
-        usage.setText(busy + " of " + inService + " in use · " + waitingIds.size() + " waiting");
+        String inUse = inService == 0 ? "None in service" : busy + " of " + inService + " in use";
+        usage.setText(inUse + " · " + waitingIds.size() + " waiting");
         queue.setText(waitingIds.isEmpty() ? "Queue: empty" : "Queue: " + abbreviate(waitingIds));
-        queue.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("waiting"), !waitingIds.isEmpty());
+        queue.pseudoClassStateChanged(WAITING, !waitingIds.isEmpty());
     }
 
     void clear() {

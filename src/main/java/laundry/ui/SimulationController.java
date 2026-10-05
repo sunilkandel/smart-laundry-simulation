@@ -31,7 +31,6 @@ import laundry.model.MachineSnapshot;
 import laundry.model.MachineType;
 import laundry.model.OwnerStatus;
 import laundry.model.SimulationEvent;
-import laundry.model.StatisticsSnapshot;
 import laundry.service.LaundrySimulation;
 import laundry.util.TimeFormat;
 
@@ -85,6 +84,7 @@ final class SimulationController {
         reset.setOnAction(e -> reset());
         showStatus("Idle", "idle");
         updateControls();
+        showIdleFloor();
     }
 
     Parent buildView() {
@@ -97,6 +97,9 @@ final class SimulationController {
         ScrollPane floorScroll = new ScrollPane(floor);
         floorScroll.setFitToWidth(true);
         floorScroll.getStyleClass().add("floor-scroll");
+        // The machine floor keeps its designed width; extra window width goes to the table side.
+        floorScroll.setMinWidth(Region.USE_PREF_SIZE);
+        SplitPane.setResizableWithParent(floorScroll, false);
 
         VBox side = new VBox(10, statistics, customerTable);
         side.getStyleClass().add("side");
@@ -114,7 +117,7 @@ final class SimulationController {
     private Parent buildHeader() {
         Label title = new Label("Smart Laundry Facility");
         title.getStyleClass().add("app-title");
-        Label subtitle = new Label("Concurrent simulation · 6 washers · 4 dryers · 2 payment kiosks · 50 customers");
+        Label subtitle = new Label("6 washers · 4 dryers · 2 payment kiosks · 50 customers");
         subtitle.getStyleClass().add("app-subtitle");
         VBox titles = new VBox(1, title, subtitle);
 
@@ -129,6 +132,10 @@ final class SimulationController {
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox buttons = new HBox(8, startNormal, startCongested, stop, reset);
         buttons.setAlignment(Pos.CENTER_RIGHT);
+        // Status, clock and buttons keep their full size; only the scenario name may shorten.
+        for (Region fixed : List.of(status, clock, clockCaption, buttons, startNormal, startCongested, stop, reset)) {
+            fixed.setMinWidth(Region.USE_PREF_SIZE);
+        }
 
         HBox header = new HBox(18, titles, new Separator(Orientation.VERTICAL), runInfo, spacer, buttons);
         header.setAlignment(Pos.CENTER_LEFT);
@@ -194,6 +201,7 @@ final class SimulationController {
         clearViews();
         scenario.setText("No simulation running");
         clock.setText("00:00.0");
+        showIdleFloor();
         showStatus("Idle", "idle");
         updateControls();
     }
@@ -220,20 +228,26 @@ final class SimulationController {
         eventLog.append(batch);
 
         List<CustomerSnapshot> customers = sim.customers();
-        StatisticsSnapshot stats = sim.statistics();
-        OwnerStatus owner = sim.ownerStatus();
+        renderFloor(sim, customers);
+        long inside = customers.stream().filter(c -> !c.state().isTerminal()).count();
+        statistics.update(sim.statistics(), sim, inside);
+        customerTable.update(customers);
+        clock.setText(TimeFormat.shortClock(sim.elapsedMillis()));
+    }
 
+    private void renderFloor(LaundrySimulation sim, List<CustomerSnapshot> customers) {
+        OwnerStatus owner = sim.ownerStatus();
         washers.update(sim.machines(MachineType.WASHER), waiting(customers, CustomerState.WAITING_FOR_WASHER),
                 m -> "Out of service");
         dryers.update(sim.machines(MachineType.DRYER), waiting(customers, CustomerState.WAITING_FOR_DRYER),
                 m -> "Out of service");
         payment.update(sim.machines(MachineType.PAYMENT), waiting(customers, CustomerState.WAITING_FOR_PAYMENT),
                 m -> offlinePaymentNote(m, owner));
+    }
 
-        long inside = customers.stream().filter(c -> !c.state().isTerminal()).count();
-        statistics.update(stats, sim, inside);
-        customerTable.update(customers);
-        clock.setText(TimeFormat.shortClock(sim.elapsedMillis()));
+    /** Before a run, show the empty laundry. A simulation that is never started creates no threads. */
+    private void showIdleFloor() {
+        renderFloor(new LaundrySimulation(SimulationConfig.standard()), List.of());
     }
 
     private static String offlinePaymentNote(MachineSnapshot machine, OwnerStatus owner) {
