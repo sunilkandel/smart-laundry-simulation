@@ -105,7 +105,8 @@ public final class EventLogPanel extends VBox {
     private void applyFilter() {
         if (showFailures.isSelected()) {
             visible.setPredicate(e -> e.type() == EventType.FAILURE || e.type() == EventType.RETRY
-                    || e.type() == EventType.MACHINE_RESET || e.type() == EventType.ERROR);
+                    || e.type() == EventType.MACHINE_RESET || e.type() == EventType.BREAKDOWN
+                    || e.type() == EventType.ERROR);
         } else if (showCustomer.isSelected()) {
             String id = selectedCustomer;
             visible.setPredicate(e -> id != null && id.equals(e.subject()));
@@ -140,7 +141,8 @@ public final class EventLogPanel extends VBox {
         protected void updateItem(SimulationEvent event, boolean empty) {
             super.updateItem(event, empty);
             boolean failure = !empty && event != null
-                    && (event.type() == EventType.FAILURE || event.type() == EventType.ERROR);
+                    && (event.type() == EventType.FAILURE || event.type() == EventType.BREAKDOWN
+                    || event.type() == EventType.ERROR);
             boolean success = !empty && event != null && event.type() == EventType.SERVED;
             boolean notice = !empty && event != null
                     && (event.type() == EventType.OWNER || event.type() == EventType.SYSTEM

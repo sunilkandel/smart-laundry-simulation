@@ -216,8 +216,12 @@ public final class SimulationController {
         main.setDividerPositions(0.8);
         // The timeline needs room for one row per machine: give the bottom panel more height while
         // its tab is open, and hand it back to the laundry floor afterwards.
-        timelineTab.selectedProperty().addListener((obs, was, selected) ->
-                main.setDividerPositions(selected ? 0.6 : 0.8));
+        timelineTab.selectedProperty().addListener((obs, was, selected) -> {
+            main.setDividerPositions(selected ? 0.6 : 0.8);
+            if (selected && simulation != null) {
+                drawTimeline(simulation, true);   // also works after the run has finished
+            }
+        });
         root.setCenter(main);
         return root;
     }
@@ -452,9 +456,8 @@ public final class SimulationController {
             }
         };
         if (saveInBackground) {
-            Thread writer = new Thread(save, "History-Writer");
-            writer.setDaemon(true);
-            writer.start();
+            // Not a daemon: if the window closes right away, the JVM still waits for this short write.
+            new Thread(save, "History-Writer").start();
         } else {
             save.run();
         }
@@ -548,7 +551,7 @@ public final class SimulationController {
     }
 
     private static int inService(List<MachineSnapshot> machines) {
-        return (int) machines.stream().filter(m -> m.status() != MachineStatus.OUT_OF_SERVICE).count();
+        return (int) machines.stream().filter(m -> m.status().isInService()).count();
     }
 
     private static String ownerNote(LaundrySimulation sim, OwnerStatus owner) {

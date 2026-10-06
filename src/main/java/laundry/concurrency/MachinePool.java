@@ -290,6 +290,14 @@ public final class MachinePool {
      * never taken from its customer; it breaks down when the current cycle (or reset) ends.
      */
     public Breakdown breakDown(String name) {
+        return breakDown(name, machineName -> { });
+    }
+
+    /**
+     * @param pendingNotice called (while the pool lock is held, so it is logged before the machine
+     *                      can actually break down) when the breakdown has to wait for a cycle to end
+     */
+    public Breakdown breakDown(String name, Consumer<String> pendingNotice) {
         Machine machine;
         lock.lock();
         try {
@@ -297,6 +305,7 @@ public final class MachinePool {
             switch (machine.status) {
                 case BUSY, FAILED -> {
                     machine.breakdownPending = true;
+                    pendingNotice.accept(machine.name);
                     return Breakdown.AFTER_CURRENT_CYCLE;
                 }
                 case AVAILABLE -> {

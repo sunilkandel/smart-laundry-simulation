@@ -90,7 +90,7 @@ public final class StageColumn extends VBox {
             }
             if (machine.status() == MachineStatus.BROKEN_DOWN) {
                 broken++;
-            } else if (machine.status() != MachineStatus.OUT_OF_SERVICE) {
+            } else if (machine.status().isInService()) {
                 inService++;
             }
         }

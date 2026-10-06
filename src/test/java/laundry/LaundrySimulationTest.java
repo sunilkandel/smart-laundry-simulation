@@ -309,6 +309,18 @@ class LaundrySimulationTest {
         assertNoMachineSharedOrUsedWhileFailed(run.events());   // also checks nothing is used after breaking down
     }
 
+    // Review finding: with very few machines a breakdown day must still leave one washer and one kiosk
+    @Test
+    void breakdownDayAlwaysLeavesAWasherAndAKioskWorking() throws Exception {
+        SimulationConfig config = new SimulationConfig(Scenario.BREAKDOWN, 10, 1, 1, 1, 0,
+                new laundry.config.DurationRange(400, 600), new laundry.config.DurationRange(300, 500),
+                new laundry.config.DurationRange(100, 200), 0, 0, 100, 200, 600, 500, 30, 300,
+                new laundry.config.DurationRange(0, 100), FAST);
+        Run run = runToEnd(config);
+        assertEquals(0, run.simulation().plannedBreakdowns().size(), "the only washer and kiosk must not break");
+        assertEquals(10, run.stats().customersServed());
+    }
+
     @Test
     void normalScenarioDoesNotInvolveTheOwner() throws Exception {
         LaundrySimulation simulation = new LaundrySimulation(SimulationConfig.standard());

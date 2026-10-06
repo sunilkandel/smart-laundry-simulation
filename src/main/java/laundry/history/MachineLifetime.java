@@ -17,12 +17,15 @@ public record MachineLifetime(int customersServed, int failedCycles, int breakdo
 
     /** These totals plus one more run, as described by the machine's state at the end of that run. */
     public MachineLifetime plus(MachineSnapshot run, LocalDate day) {
-        return new MachineLifetime(
-                customersServed + run.completedCycles(),
-                failedCycles + run.failures(),
-                breakdowns + (run.status() == MachineStatus.BROKEN_DOWN ? 1 : 0),
-                busyMs + run.busyMs(),
-                runs + 1,
-                firstUsed == null ? day : firstUsed);
+        return plus(new MachineLifetime(run.completedCycles(), run.failures(),
+                run.status() == MachineStatus.BROKEN_DOWN ? 1 : 0, run.busyMs(), 1, day));
+    }
+
+    /** Both sets of totals added together (used to merge unsaved runs into what is on disk). */
+    public MachineLifetime plus(MachineLifetime other) {
+        LocalDate first = firstUsed == null ? other.firstUsed
+                : other.firstUsed == null || firstUsed.isBefore(other.firstUsed) ? firstUsed : other.firstUsed;
+        return new MachineLifetime(customersServed + other.customersServed, failedCycles + other.failedCycles,
+                breakdowns + other.breakdowns, busyMs + other.busyMs, runs + other.runs, first);
     }
 }

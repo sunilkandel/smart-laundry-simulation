@@ -208,7 +208,7 @@ public final class MachineTimeline extends VBox {
             }
             g.fillRoundRect(x1, y, w, h, 3, 3);
             String label = bar.kind() == Kind.OUT_OF_ORDER ? "out of order"
-                    : bar.customer() == null ? null : "C" + bar.customer().substring(bar.customer().length() - 2);
+                    : bar.customer() == null ? null : CustomerStage.shortId(bar.customer());
             if (label != null && w > label.length() * 6.2 + 4 && h >= 10) {
                 g.setFill(Color.WHITE);
                 g.fillText(label, x1 + w / 2, y + h / 2);

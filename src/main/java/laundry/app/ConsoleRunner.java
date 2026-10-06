@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import laundry.config.Scenario;
 import laundry.config.SimulationConfig;
 import laundry.history.MachineHistoryStore;
 import laundry.model.MachineSnapshot;
@@ -33,17 +34,18 @@ public final class ConsoleRunner {
     }
 
     private static final String USAGE =
-            "Usage: ConsoleRunner [normal|congested] [--save-report]";
+            "Usage: ConsoleRunner [normal|congested|breakdown] [--save-report]";
     /** How long the shutdown hook waits for the final report to be printed and saved. */
     private static final long REPORT_GRACE_SECONDS = 10;
 
     public static void main(String[] args) throws InterruptedException {
-        boolean congested = false;
+        Scenario scenario = Scenario.NORMAL;
         boolean saveReport = false;
         for (String arg : args) {
             switch (arg.toLowerCase()) {
-                case "normal" -> congested = false;
-                case "congested" -> congested = true;
+                case "normal" -> scenario = Scenario.NORMAL;
+                case "congested" -> scenario = Scenario.CONGESTED;
+                case "breakdown" -> scenario = Scenario.BREAKDOWN;
                 case "--save-report" -> saveReport = true;
                 default -> {
                     // Reject typos instead of silently running something else.
@@ -53,7 +55,7 @@ public final class ConsoleRunner {
                 }
             }
         }
-        SimulationConfig config = congested ? SimulationConfig.congested() : SimulationConfig.standard();
+        SimulationConfig config = SimulationConfig.of(scenario);
         boolean save = saveReport;
 
         LaundrySimulation simulation = new LaundrySimulation(config);

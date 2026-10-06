@@ -16,6 +16,11 @@ public enum MachineStatus {
         this.label = label;
     }
 
+    /** True while the machine is part of today's capacity (it may be busy or resetting right now). */
+    public boolean isInService() {
+        return this == AVAILABLE || this == BUSY || this == FAILED;
+    }
+
     public String label() {
         return label;
     }

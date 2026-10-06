@@ -92,6 +92,15 @@ public enum CustomerStage {
         return space < 0 ? name : name.charAt(0) + name.substring(space + 1);
     }
 
+    /** {@code Customer-07} becomes {@code C07}; works for any number of digits. */
+    public static String shortId(String customerId) {
+        if (customerId == null) {
+            return "?";
+        }
+        int dash = customerId.lastIndexOf('-');
+        return "C" + (dash < 0 ? customerId : customerId.substring(dash + 1));
+    }
+
     /** {@code Customer-07} becomes {@code C07} for compact chips and tiles. */
     public static String shortId(int number) {
         return String.format("C%02d", number);

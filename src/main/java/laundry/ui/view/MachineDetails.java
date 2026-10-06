@@ -1,5 +1,6 @@
 package laundry.ui.view;
 
+import java.util.List;
 import java.util.function.LongUnaryOperator;
 
 import javafx.geometry.Pos;
@@ -36,6 +37,8 @@ final class MachineDetails extends VBox {
     private final Label thisRun = new Label();
     private final FlowPane recent = new FlowPane(4, 4);
     private final Label note = new Label();
+    private List<ServedCycle> shownCycles;
+    private MachineStatus shownStatus;
 
     MachineDetails() {
         getStyleClass().add("machine-details");
@@ -84,8 +87,11 @@ final class MachineDetails extends VBox {
      */
     void show(MachineSnapshot m, MachineLifetime lifetime, long elapsedMs, LongUnaryOperator toClock) {
         title.setText(m.name());
-        badge.setText(MachineCard.badgeText(m.status()));
-        getStyleClass().setAll("machine-details", "details-" + m.status().name().toLowerCase().replace('_', '-'));
+        if (m.status() != shownStatus) {   // restyle only when the status changes, not every refresh
+            shownStatus = m.status();
+            badge.setText(MachineCard.badgeText(m.status()));
+            getStyleClass().setAll("machine-details", "details-" + m.status().name().toLowerCase().replace('_', '-'));
+        }
 
         since.setText(lifetime.runs() == 0 ? "no runs yet"
                 : lifetime.runs() + (lifetime.runs() == 1 ? " run" : " runs")
@@ -110,17 +116,20 @@ final class MachineDetails extends VBox {
         thisRun.setText(m.completedCycles() + " served · " + m.failures() + " failed · busy " + percent + "%"
                 + average + " · " + nowText);
 
-        recent.getChildren().clear();
-        for (ServedCycle cycle : m.recentCycles()) {
-            Label chip = new Label(CustomerStage.shortId(Integer.parseInt(cycle.customerId().substring(9)))
-                    + " " + (cycle.failed() ? "failed " : "") + TimeFormat.seconds(cycle.durationMs()));
-            chip.getStyleClass().addAll("details-chip", cycle.failed() ? "chip-failed" : "chip-done");
-            recent.getChildren().add(chip);
-        }
-        if (m.recentCycles().isEmpty()) {
-            Label none = new Label("No customers yet in this run");
-            none.getStyleClass().add("details-caption");
-            recent.getChildren().add(none);
+        if (!m.recentCycles().equals(shownCycles)) {   // rebuild the chips only when a cycle has ended
+            shownCycles = m.recentCycles();
+            recent.getChildren().clear();
+            for (ServedCycle cycle : m.recentCycles()) {
+                Label chip = new Label(CustomerStage.shortId(cycle.customerId()) + " "
+                        + (cycle.failed() ? "failed " : "") + TimeFormat.seconds(cycle.durationMs()));
+                chip.getStyleClass().addAll("details-chip", cycle.failed() ? "chip-failed" : "chip-done");
+                recent.getChildren().add(chip);
+            }
+            if (m.recentCycles().isEmpty()) {
+                Label none = new Label("No customers yet in this run");
+                none.getStyleClass().add("details-caption");
+                recent.getChildren().add(none);
+            }
         }
 
         String text = m.breakdownPending() ? "Faulty: it will go out of order as soon as the current cycle ends."

@@ -176,8 +176,7 @@ public final class MachineCard extends VBox {
     }
 
     private static String shortCustomer(String customerId) {
-        // "Customer-07" -> "C07" so the failure text fits on one line
-        return customerId == null ? "?" : "C" + customerId.substring(customerId.length() - 2);
+        return CustomerStage.shortId(customerId);
     }
 
     private static HBox row(Label left, Label right) {

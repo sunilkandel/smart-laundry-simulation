@@ -33,19 +33,25 @@ public final class BreakdownTask implements Runnable {
         this.plans = plans.stream().sorted(Comparator.comparingLong(Plan::atMs)).toList();
     }
 
-    /** Picks one random kiosk and one or two random washers, each at a random time in the window. */
+    /**
+     * Picks one random kiosk and one or two random washers, each at a random time in the window.
+     * At least one washer and one kiosk always survive, otherwise the remaining customers could
+     * never finish and the run would never end.
+     */
     public static List<Plan> randomPlans(SimulationConfig config, MachinePool washers, List<String> washerNames,
                                          MachinePool payments, List<String> kioskNames) {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         List<String> shuffledWashers = new ArrayList<>(washerNames);
         java.util.Collections.shuffle(shuffledWashers, random);
-        int washerBreakdowns = random.nextInt(1, 3);   // one or two washers
+        int washerBreakdowns = Math.min(random.nextInt(1, 3), washerNames.size() - 1);   // one or two washers
         List<Plan> plans = new ArrayList<>();
         for (int i = 0; i < washerBreakdowns; i++) {
             plans.add(new Plan(washers, shuffledWashers.get(i), config.breakdownWindow().pick()));
         }
-        plans.add(new Plan(payments, kioskNames.get(random.nextInt(kioskNames.size())),
-                config.breakdownWindow().pick()));
+        if (kioskNames.size() > 1) {
+            plans.add(new Plan(payments, kioskNames.get(random.nextInt(kioskNames.size())),
+                    config.breakdownWindow().pick()));
+        }
         return plans;
     }
 
@@ -63,12 +69,10 @@ public final class BreakdownTask implements Runnable {
                 if (waitNanos > 0) {
                     TimeUnit.NANOSECONDS.sleep(waitNanos);
                 }
-                MachinePool.Breakdown result = plan.pool().breakDown(plan.machine());
-                if (result == MachinePool.Breakdown.AFTER_CURRENT_CYCLE) {
-                    log.publish(SUBJECT, EventType.SYSTEM, null, plan.machine()
-                            + " is faulty and will go out of order when its current cycle ends");
-                }
-                // NOW and the later "out of order" moment are logged by the pool's breakdown listener.
+                // The pool logs the "faulty" notice under its lock, so it always comes before the breakdown;
+                // the breakdown itself is logged by the pool's breakdown listener.
+                plan.pool().breakDown(plan.machine(), machine -> log.publish(SUBJECT, EventType.SYSTEM, null,
+                        machine + " is faulty and will go out of order when its current cycle ends"));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();   // run finished or stopped before every breakdown happened
