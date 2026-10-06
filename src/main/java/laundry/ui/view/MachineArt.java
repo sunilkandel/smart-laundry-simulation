@@ -164,7 +164,7 @@ final class MachineArt extends Region {
         }
     }
 
-    /** Kiosk: a screen showing who is paying; the time used is traced around the screen. */
+    /** Kiosk: a screen with a money sign and who is paying; the time used is traced around the screen. */
     private void drawKiosk(GraphicsContext g, double w, double h) {
         double bodyW = Math.min(w - 4, h * 1.6);
         double x = (w - bodyW) / 2;
@@ -185,11 +185,14 @@ final class MachineArt extends Region {
             text(g, machine.status() == MachineStatus.BROKEN_DOWN ? "Out of order" : "Out of service",
                     cx, cy, Color.WHITE, 11, true);
         } else if (failed()) {
-            text(g, "Payment error", cx, cy, Color.web("#FF8A8A"), 11, true);
+            moneySign(g, cx, cy - sh * 0.14, sh, Color.web("#FF8A8A"));
+            text(g, "Payment error", cx, cy + sh * 0.3, Color.web("#FF8A8A"), 10, true);
         } else if (busy()) {
-            text(g, machine.customerId(), cx, cy, Color.WHITE, 11, true);
+            moneySign(g, cx, cy - sh * 0.14, sh, Color.WHITE);
+            text(g, machine.customerId(), cx, cy + sh * 0.3, Color.WHITE, 10, true);
         } else {
-            text(g, "Ready", cx, cy, Color.web("#9FE0B4"), 11, true);
+            moneySign(g, cx, cy - sh * 0.14, sh, Color.web("#9FE0B4"));
+            text(g, "Ready", cx, cy + sh * 0.3, Color.web("#9FE0B4"), 10, true);
         }
         if (busy() || failed()) {
             traceAround(g, sx - 5, sy - 5, sw + 10, sh + 10, failed() ? FAIL : PAY);
@@ -206,6 +209,15 @@ final class MachineArt extends Region {
         }
         g.setFill(OFF);
         g.fillRoundRect(x + bodyW / 2 - slotW / 2, slotY, slotW, 4, 3, 3);
+    }
+
+    /** A coin with a dollar sign, centred on (cx, cy) and sized to the kiosk screen height. */
+    private static void moneySign(GraphicsContext g, double cx, double cy, double screenH, Color colour) {
+        double r = Math.max(8, screenH * 0.24);
+        g.setStroke(colour);
+        g.setLineWidth(1.6);
+        g.strokeOval(cx - r, cy - r, 2 * r, 2 * r);
+        text(g, "$", cx, cy + 0.5, colour, r * 1.35, true);
     }
 
     private Color windowFill(Color accent) {
