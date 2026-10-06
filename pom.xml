@@ -19,7 +19,7 @@
         <atlantafx.version>2.0.1</atlantafx.version>
         <junit.version>5.11.4</junit.version>
         <app.mainClass>laundry.app.LaundryApp</app.mainClass>
-        <app.launcherClass>laundry.app.Launcher</app.launcherClass>
+        <app.launcherClass>laundry.Main</app.launcherClass>
     </properties>
 
     <dependencies>

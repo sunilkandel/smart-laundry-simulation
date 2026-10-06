@@ -46,7 +46,9 @@ An internet connection is needed the first time, so Maven can download its depen
 
 ## How to build and run
 
-All commands are run from the project folder. On Windows use `mvnw.cmd` instead of `./mvnw`.
+**From an IDE (easiest):** open the project folder in IntelliJ IDEA, NetBeans, Eclipse or VS Code (it is a Maven project, so the IDE downloads JavaFX and the other libraries itself). Then open `src/main/java/laundry/Main.java` and press Run. `Main` is a plain class that starts the JavaFX application, which is why it can be run directly; running a class that extends `Application` directly would fail with "JavaFX runtime components are missing", because JavaFX is not part of the JDK since Java 11.
+
+**From a terminal:** all commands are run from the project folder. On Windows use `mvnw.cmd` instead of `./mvnw`.
 
 ```bash
 # compile and run all automated tests
@@ -91,16 +93,13 @@ The packaged jar contains the JavaFX libraries for the operating system it was b
 
 Closing the window during a run also asks for confirmation. In both confirmations the safe choice ("Keep running") is the default button, so pressing Enter by accident does no harm.
 
-The window is laid out to follow a customer's journey from left to right, so someone watching the run can see where every customer is without reading the log:
+The window is laid out to follow a customer's journey from left to right, so someone watching the run can see where every customer is without reading the log. The left column holds the board of all customers, the selected customer's journey and the statistics; the three stages take the rest of the width:
 
 1. Header: scenario, run status (Idle, Running, Completed, Stopped), the simulation clock and a progress bar showing how many of the 50 customers have been served.
 2. Flow strip: how many customers are at each step right now, in journey order: not arrived yet, waiting for a washer, washing, waiting for a dryer, drying, waiting to pay, paying, left. A red counter on the right shows customers currently waiting to retry after a failure. The counts come from the customers' real states and always add up to 50.
 3. Three stage columns sharing the main width: (1) Washing, (2) Drying, (3) Payment & exit, each in its own colour. Each column shows how many machines are busy and the average queue wait so far, its own queue (the customers waiting for that step, longest wait first) and its machines. Washers and dryers sit two to a row and fill their column. In the payment column the kiosks keep their natural size and the rest of the column lists the customers who have left (newest first, with the time they left and how long their visit took).
 
-   Every machine is drawn, and the drawing moves only while a customer is really using it:
-   - **Washer:** front-loading machine with a round door. While washing, water moves in the drum, the clothes and drum turn, and a ring around the door fills with the cycle; in the last fifth of the cycle the drum spins faster, like a real spin cycle.
-   - **Dryer:** cabinet with a rectangular window. While drying, the clothes tumble, warm air rises in the window, and a heat bar underneath fills with the cycle.
-   - **Kiosk:** payment terminal with a screen, keypad and card slot. While a customer pays, their card goes into the slot, the screen shows their name with "Processing..." and a bar fills.
+   Every machine is drawn simply, and it moves only while a customer is really using it: its drum blades turn, and the time the customer has used so far is drawn around the machine's own outline. That is a ring around the washer's round door, a line around the dryer's square window, and a line around the kiosk's screen (which shows who is paying). After a fault the same outline counts down the reset in red.
 
    Under each drawing the card says in plain words what is happening ("Customer-12", "washing · 3.2 s left", "Free · last: C09") with a short status badge (FREE, IN USE, FAULT, OFFLINE, BROKEN). A machine that fails turns pure red and its ring or bar counts down until it is fixed; offline and broken machines are white and dark grey. In the congested scenario the payment column also shows what the owner is doing.
 4. All customers: a compact grid with one tile per customer. Dashed until the customer arrives, amber while queuing (with the queue: "→ wash", "→ dry", "→ pay"), solid blue, apricot or lilac while using a machine (with its code, e.g. W3, D2, K1), red while waiting to retry after a failure, sand once they have left.
@@ -144,7 +143,8 @@ When a run ends (completed or stopped), every machine's totals for that run are 
 
 ```
 laundry
-├── app/          Entry points: LaundryApp (JavaFX), Launcher (jar main), ConsoleRunner (headless)
+├── Main.java     Start here: run this class from any IDE
+├── app/          LaundryApp (the JavaFX application), ConsoleRunner (headless)
 ├── config/       SimulationConfig (all numbers in one place), DurationRange, Scenario
 ├── model/        Customer, CustomerState, JourneyStep, MachineStatus, MachineType, OwnerStatus,
 │                 SimulationEvent, EventType, plus immutable snapshot records for the UI

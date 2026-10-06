@@ -197,7 +197,7 @@ public final class SimulationController {
         side.setPrefWidth(SIDE_WIDTH);
         side.setMaxWidth(SIDE_WIDTH);
 
-        HBox work = new HBox(14, stages, side);
+        HBox work = new HBox(14, side, stages);   // customers, journey and statistics on the left
         work.getStyleClass().add("work-area");
         ScrollPane workScroll = new ScrollPane(work);
         workScroll.setFitToWidth(true);
