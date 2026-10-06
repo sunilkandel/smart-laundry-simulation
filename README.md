@@ -4,10 +4,6 @@ Individual assignment for **Concurrent Programming (CT074-3-2)** at Asia Pacific
 
 The program simulates a self-service laundromat with 6 washing machines, 4 dryers and 2 payment kiosks. 50 customers arrive at random times, and each customer is a separate Java thread. Customers compete for the machines, wait when everything is busy, deal with machine failures and pay before they leave. A JavaFX window shows the simulation as it runs. Every value on screen is read from the running threads; nothing is a scripted animation.
 
-![Running simulation](docs/screenshots/normal-running.png)
-
-*A normal run: washer drums spinning, dryers showing heat, a kiosk taking a card. Customers move left to right through washing, drying and payment; the board on the left shows where all 50 customers are.*
-
 ## Contents
 
 - [Requirements](#requirements)
@@ -107,33 +103,17 @@ The window is laid out to follow a customer's journey from left to right, so som
 6. Statistics: the four required statistics in a 2 x 2 grid, with diagnostics below (failures, retries, longest queues, average queue waits, and the owner's status once the owner has been called).
 7. Bottom tabs: the event log (wall-clock time, simulation time, customer, the thread that did the work, and the event; filterable) and the customer table.
 
-![Machine failure](docs/screenshots/machine-failure.png)
-
-*A washer failure in a normal run: the washer is pure red and its ring counts down to the reset, the customer's tile is red while they wait to retry, and the flow strip counts one customer retrying.*
-
 ### Normal scenario
 
 Press **Start simulation**. Customers arrive every 0-3 seconds. A run takes about 1.5 minutes (test runs took between 1:15 and 1:36). When the last customer leaves, the panel switches to **Final statistics** and confirms that every machine is idle.
-
-![Completed run](docs/screenshots/normal-completed.png)
 
 ### Bonus: congested scenario
 
 Choose **Congested day** and press Start. Both kiosks show OFFLINE, so customers who finish drying queue at the payment area and the queue really grows. When the 30th customer joins it, that customer's thread calls the owner. You can see this in the log as `[Owner] [Customer-30-Thread] 30 customers are waiting ...`. The owner thread then travels in (3 s) and opens the **Owner-Desk**, a manual payment point that serves one customer at a time. The run takes a little over 2 minutes.
 
-![Congested scenario](docs/screenshots/congested-owner-called.png)
-
 ### Extra: breakdown day
 
 This scenario is **not** part of the brief. It is an optional extension, and the normal and congested days are unchanged. Choose **Breakdown day** and press Start. At random times between 15 s and 45 s, one kiosk and one or two washers break down for good. A machine that is idle goes out of order immediately. A machine that is in use (or resetting after a failure) first finishes its current customer's cycle, so nobody loses a machine halfway through. Out-of-order machines show a white and dark grey OUT OF ORDER badge with the time they broke, and customers carry on with the remaining machines. At least one washer and one kiosk always keep working, so the day can always finish. In a test run Kiosk-01 broke after Customer-20's payment and Washer-01 and Washer-04 broke a few seconds later; all 50 customers were still served (1:56).
-
-![Breakdown day](docs/screenshots/breakdown-day.png)
-
-*Breakdown day: Kiosk-01 and Washer-05 are out of order (white and dark grey), the flow strip counts only the 5 working washers, and the log shows the "faulty" warning before each breakdown.*
-
-![Machine timeline](docs/screenshots/machine-timeline.png)
-
-*The machine timeline during a normal run: every bar is one customer's cycle, so six washers, four dryers and two kiosks are visibly working at the same time.*
 
 ### All-time machine history
 
@@ -357,7 +337,7 @@ In the congested GUI run, `Customer-30-Thread` called the owner at 00:51.5 when 
 | - | Clicking customer tiles during a run | The journey panel switched customer and kept updating live |
 | - | F5 to start, Esc to stop | F5 started a run; Esc opened the Stop confirmation, and Enter (default "Keep running") left the run going |
 | - | Closing the window during a run | The confirmation appeared; choosing "Close" stopped all threads ("resources idle: yes") and the process exited |
-| - | Packaged jar (`java -jar target/smart-laundry-simulation.jar`) | Starts and runs both scenarios; the screenshots above were taken from it |
+| - | Packaged jar (`java -jar target/smart-laundry-simulation.jar`) | Starts and runs both scenarios |
 
 ## Requirement checklist
 
@@ -424,7 +404,6 @@ In the congested GUI run, `Customer-30-Thread` called the owner at 00:51.5 when 
 smart-laundry-simulation/
 ├── pom.xml                       Maven build (JavaFX, AtlantaFX, JUnit, shade, javafx plugin)
 ├── mvnw, mvnw.cmd, .mvn/         Maven Wrapper
-├── docs/screenshots/             Screenshots of real runs
 ├── reports/                      Exported run reports (created on first export, not committed)
 ├── data/                         All-time machine history (created after the first run, not committed)
 └── src/
