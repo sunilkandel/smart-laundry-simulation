@@ -404,7 +404,7 @@ In the congested GUI run, `Customer-30-Thread` called the owner at 00:51.5 when 
 smart-laundry-simulation/
 ├── pom.xml                       Maven build (JavaFX, AtlantaFX, JUnit, shade, javafx plugin)
 ├── mvnw, mvnw.cmd, .mvn/         Maven Wrapper
-├── reports/                      Exported run reports (created on first export, not committed)
+├── reports/                      Exported run reports (Export report / Ctrl+E saves them here)
 ├── data/                         All-time machine history (created after the first run, not committed)
 └── src/
     ├── main/java/laundry/        Packages as listed under Architecture

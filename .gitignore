@@ -8,5 +8,6 @@ target/
 nbproject/
 out/
 *.log
-reports/
+reports/*
+!reports/.gitkeep
 data/
