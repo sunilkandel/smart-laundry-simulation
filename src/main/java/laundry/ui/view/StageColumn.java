@@ -146,13 +146,20 @@ public final class StageColumn extends VBox {
         getChildren().add(filler);
     }
 
-    /** Optional banner under the machines (the owner's status in the congested scenario). */
-    public void setNote(String text, boolean attention) {
+    /** How a note under the machines looks: plain information, a machine that is off, or an alert. */
+    public enum NoteStyle { INFO, OFF, ALERT }
+
+    /** Optional banner under the machines (the payment situation in the congested scenario). */
+    public void setNote(String text, NoteStyle style) {
         boolean show = text != null && !text.isEmpty();
         note.setText(show ? text : "");
         note.setVisible(show);
         note.setManaged(show);
-        note.getStyleClass().setAll("label", "stage-note", attention ? "note-off" : "note-info");
+        note.getStyleClass().setAll("label", "stage-note", switch (style) {
+            case INFO -> "note-info";
+            case OFF -> "note-off";
+            case ALERT -> "note-alert";
+        });
     }
 
     public void clear() {
@@ -161,7 +168,7 @@ public final class StageColumn extends VBox {
         cardViews.clear();
         shownNames.clear();
         usage.setText("");
-        setNote(null, false);
+        setNote(null, NoteStyle.INFO);
         showQueue(List.of());
     }
 

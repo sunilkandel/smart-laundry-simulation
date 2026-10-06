@@ -161,7 +161,7 @@ public final class SimulationController {
         // Recognition rather than recall: every control explains itself and shows its shortcut.
         startNormal.setTooltip(tip("Start the selected scenario with 50 customers (F5)"));
         scenarioChoice.setTooltip(tip("Normal day: a regular day at the laundry.\n"
-                + "Congested day: both kiosks are broken; the owner is called at 30 waiting.\n"
+                + "Congested day: both kiosks are out of service for the whole day.\n"
                 + "Breakdown day: one kiosk and one or two washers break down during the day."));
         stop.setTooltip(tip("Stop the run; asks for confirmation first (Esc)"));
         reset.setTooltip(tip("Clear the screen after a finished run (Ctrl+R)"));
@@ -505,14 +505,17 @@ public final class SimulationController {
         long elapsed = sim.elapsedMillis();
         List<MachineSnapshot> washerStates = sim.machines(MachineType.WASHER);
         List<MachineSnapshot> dryerStates = sim.machines(MachineType.DRYER);
-        List<MachineSnapshot> paymentStates = sim.machines(MachineType.PAYMENT);
+        List<MachineSnapshot> paymentStates = paymentPoints(sim, owner);
         washers.update(washerStates, waiting(customers, CustomerState.WAITING_FOR_WASHER), m -> "Out of service",
                 stats.averageWasherWaitMs(), elapsed, sim::simulationMillisAt);
         dryers.update(dryerStates, waiting(customers, CustomerState.WAITING_FOR_DRYER), m -> "Out of service",
                 stats.averageDryerWaitMs(), elapsed, sim::simulationMillisAt);
-        payment.update(paymentStates, waiting(customers, CustomerState.WAITING_FOR_PAYMENT),
+        List<String> waitingToPay = waiting(customers, CustomerState.WAITING_FOR_PAYMENT);
+        payment.update(paymentStates, waitingToPay,
                 m -> offlinePaymentNote(m, owner), stats.averagePaymentWaitMs(), elapsed, sim::simulationMillisAt);
-        payment.setNote(ownerNote(sim, owner), owner == OwnerStatus.NOT_CALLED || owner == OwnerStatus.ON_THE_WAY);
+        payment.setNote(paymentNote(sim, owner, waitingToPay.size()), owner == OwnerStatus.NOT_CALLED
+                ? StageColumn.NoteStyle.ALERT
+                : owner == OwnerStatus.ON_THE_WAY ? StageColumn.NoteStyle.OFF : StageColumn.NoteStyle.INFO);
         exitPanel.update(customers, sim::simulationMillisAt);
         flowStrip.update(customers, sim.config().customerCount(), inService(washerStates), inService(dryerStates),
                 inService(paymentStates));
@@ -528,7 +531,9 @@ public final class SimulationController {
         List<String> order = new ArrayList<>();
         Map<String, MachineType> types = new HashMap<>();
         for (MachineType type : MachineType.values()) {
-            for (MachineSnapshot machine : sim.machines(type)) {
+            List<MachineSnapshot> machines = type == MachineType.PAYMENT
+                    ? paymentPoints(sim, sim.ownerStatus()) : sim.machines(type);
+            for (MachineSnapshot machine : machines) {
                 order.add(machine.name());
                 types.put(machine.name(), type);
             }
@@ -558,13 +563,27 @@ public final class SimulationController {
         return (int) machines.stream().filter(m -> m.status().isInService()).count();
     }
 
-    private static String ownerNote(LaundrySimulation sim, OwnerStatus owner) {
+    /**
+     * The owner's desk only appears once the owner has been called; until then the congested day
+     * shows just the two broken kiosks.
+     */
+    private static List<MachineSnapshot> paymentPoints(LaundrySimulation sim, OwnerStatus owner) {
+        List<MachineSnapshot> points = sim.machines(MachineType.PAYMENT);
+        if (owner != OwnerStatus.NOT_CALLED) {
+            return points;
+        }
+        return points.stream().filter(m -> !SimulationConfig.OWNER_COUNTER.equals(m.name())).toList();
+    }
+
+    private static String paymentNote(LaundrySimulation sim, OwnerStatus owner, int waitingToPay) {
         return switch (owner) {
             case NOT_NEEDED -> null;
-            case NOT_CALLED -> "Both kiosks are off today. The owner will be called when "
-                    + sim.config().ownerCallQueueLength() + " customers are waiting to pay.";
-            case ON_THE_WAY -> "Owner called at " + sim.ownerCalledAtQueueLength()
-                    + " waiting and is on the way.";
+            case NOT_CALLED -> waitingToPay == 0
+                    ? "Both kiosks are out of service. Nobody can pay right now."
+                    : "Both kiosks are out of service. " + waitingToPay
+                            + (waitingToPay == 1 ? " customer is" : " customers are") + " stuck waiting to pay.";
+            case ON_THE_WAY -> sim.ownerCalledAtQueueLength()
+                    + " customers were waiting, so the owner was called and is on the way.";
             case AT_COUNTER -> "Owner arrived (called at " + sim.ownerCalledAtQueueLength()
                     + " waiting) and is taking payments at the Owner-Desk.";
         };
@@ -581,7 +600,6 @@ public final class SimulationController {
             return "Off for the day";
         }
         return switch (owner) {
-            case NOT_CALLED -> "Opens when the owner arrives";
             case ON_THE_WAY -> "Owner on the way";
             default -> "Closed";
         };

@@ -33,6 +33,7 @@ public final class StatisticsPanel extends VBox {
     private final Label maxPayment = secondaryValue();
     private final Label longestQueues = secondaryValue();
     private final Label owner = secondaryValue();
+    private final Label ownerCaption = caption("Owner");
     private final Label waits = secondaryValue();
     private final Label verdict = new Label();
 
@@ -68,7 +69,7 @@ public final class StatisticsPanel extends VBox {
         diagnostics.add(longestQueues, 1, 3, 3, 1);
         diagnostics.add(caption("Avg wait W/D/P"), 0, 4);
         diagnostics.add(waits, 1, 4, 3, 1);
-        diagnostics.add(caption("Owner"), 0, 5);
+        diagnostics.add(ownerCaption, 0, 5);
         diagnostics.add(owner, 1, 5, 3, 1);
         owner.setWrapText(true);
         for (int column = 0; column < 4; column++) {
@@ -103,9 +104,13 @@ public final class StatisticsPanel extends VBox {
         waits.setText(String.format("%.1f s / %.1f s / %.1f s", s.averageWasherWaitMs() / 1000,
                 s.averageDryerWaitMs() / 1000, s.averagePaymentWaitMs() / 1000));
         OwnerStatus ownerStatus = simulation.ownerStatus();
-        owner.setText(ownerStatus == OwnerStatus.NOT_NEEDED || ownerStatus == OwnerStatus.NOT_CALLED
-                ? ownerStatus.label()
-                : ownerStatus.label() + " · called at " + simulation.ownerCalledAtQueueLength() + " waiting");
+        // The owner only appears once called (congested day); before that there is nothing to show.
+        boolean ownerCalled = ownerStatus == OwnerStatus.ON_THE_WAY || ownerStatus == OwnerStatus.AT_COUNTER;
+        owner.setText(ownerCalled
+                ? (ownerStatus == OwnerStatus.ON_THE_WAY ? "On the way" : "At the desk")
+                        + " · called at " + simulation.ownerCalledAtQueueLength() + " waiting"
+                : "");
+        showOwner(ownerCalled);
 
         LaundrySimulation.Phase phase = simulation.phase();
         boolean finished = phase == LaundrySimulation.Phase.COMPLETED || phase == LaundrySimulation.Phase.STOPPED;
@@ -126,6 +131,14 @@ public final class StatisticsPanel extends VBox {
             label.setText("—");
         }
         verdict.setText("");
+        showOwner(false);
+    }
+
+    private void showOwner(boolean show) {
+        for (Label label : new Label[] {ownerCaption, owner}) {
+            label.setVisible(show);
+            label.setManaged(show);
+        }
     }
 
     private static VBox primary(String caption, Label value) {
