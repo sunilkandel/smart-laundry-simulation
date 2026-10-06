@@ -89,6 +89,7 @@ public final class StageColumn extends VBox {
 
         note.getStyleClass().add("stage-note");
         note.setWrapText(true);
+        note.setMaxWidth(Double.MAX_VALUE);
         note.setMinHeight(Region.USE_PREF_SIZE);
         note.setManaged(false);
         note.setVisible(false);
@@ -143,6 +144,11 @@ public final class StageColumn extends VBox {
         stretchMachines = false;
         VBox.setVgrow(cards, Priority.NEVER);
         VBox.setVgrow(filler, Priority.ALWAYS);
+        // The filler asks for little and grows into whatever is left, so the machines keep their size.
+        if (filler instanceof Region region) {
+            region.setMinHeight(40);
+            region.setPrefHeight(60);
+        }
         getChildren().add(filler);
     }
 
@@ -240,7 +246,11 @@ public final class StageColumn extends VBox {
             card.setMaxWidth(Double.MAX_VALUE);
             card.setMaxHeight(Double.MAX_VALUE);
             cardViews.add(card);
-            cards.add(card, i % cardColumns, i / cardColumns);
+            // A card left alone on the last row takes the full width (e.g. the owner's desk under the
+            // two broken kiosks), so a working machine is never drawn smaller than the ones beside it.
+            boolean aloneOnLastRow = cardColumns > 1 && i == names.size() - 1 && i % cardColumns == 0;
+            card.setWide(aloneOnLastRow);
+            cards.add(card, i % cardColumns, i / cardColumns, aloneOnLastRow ? cardColumns : 1, 1);
         }
     }
 }

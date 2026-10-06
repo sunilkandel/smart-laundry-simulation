@@ -582,10 +582,8 @@ public final class SimulationController {
                     ? "Both kiosks are out of service. Nobody can pay right now."
                     : "Both kiosks are out of service. " + waitingToPay
                             + (waitingToPay == 1 ? " customer is" : " customers are") + " stuck waiting to pay.";
-            case ON_THE_WAY -> sim.ownerCalledAtQueueLength()
-                    + " customers were waiting, so the owner was called and is on the way.";
-            case AT_COUNTER -> "Owner arrived (called at " + sim.ownerCalledAtQueueLength()
-                    + " waiting) and is taking payments at the Owner-Desk.";
+            case ON_THE_WAY -> "Owner called at " + sim.ownerCalledAtQueueLength() + " waiting, on the way.";
+            case AT_COUNTER -> "Owner is taking payments at the desk.";
         };
     }
 

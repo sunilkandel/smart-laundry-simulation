@@ -39,6 +39,7 @@ public final class MachineCard extends VBox {
     private final Label timer = new Label();
     private final Label usage = new Label();
     private MachineArt art;           // created on the first snapshot, when the machine type is known
+    private boolean wide;             // the card spans the whole column, so its drawing can be taller
     private final Tooltip tooltip = new Tooltip();
     private MachineSnapshot latest;
     private long latestBusyPercent;
@@ -47,6 +48,11 @@ public final class MachineCard extends VBox {
     private Popover popover;          // created on first click
     private MachineDetails details;
     private Function<MachineSnapshot, MachineLifetime> lifetimeSource = m -> MachineLifetime.NONE;
+
+    /** Marks a card that spans the full column width; its drawing is then drawn a little larger. */
+    void setWide(boolean wide) {
+        this.wide = wide;
+    }
 
     public MachineCard(String machineName) {
         getStyleClass().add("machine-card");
@@ -93,6 +99,9 @@ public final class MachineCard extends VBox {
         badge.setText(badgeText(status));
         if (art == null) {
             art = new MachineArt(machine.type());
+            if (wide) {
+                art.setPrefHeight(art.getPrefHeight() * 1.2);
+            }
             VBox.setVgrow(art, Priority.ALWAYS);
             getChildren().add(1, art);
         }
