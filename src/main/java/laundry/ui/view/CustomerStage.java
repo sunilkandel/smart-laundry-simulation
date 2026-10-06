@@ -47,19 +47,6 @@ public enum CustomerStage {
         };
     }
 
-    /** Second line of a customer tile: where the customer is right now. */
-    public static String whereabouts(CustomerSnapshot customer) {
-        return switch (customer.state()) {
-            case ARRIVING, WAITING_FOR_WASHER -> "→ wash";
-            case WAITING_FOR_DRYER -> "→ dry";
-            case WAITING_FOR_PAYMENT -> "→ pay";
-            case WASHING, DRYING, PAYING -> machineCode(customer.resource());
-            case WASHER_FAILURE, PAYMENT_FAILURE -> "retry";
-            case COMPLETED -> "left";
-            case ABORTED -> "stop";
-        };
-    }
-
     /** {@code Washer-04} becomes {@code Washer 4}; the owner's desk becomes {@code Owner}. */
     public static String shortMachineName(String machine) {
         if (machine == null) {
@@ -77,19 +64,6 @@ public enum CustomerStage {
         } catch (NumberFormatException notNumbered) {
             return machine;
         }
-    }
-
-    /** Tile-sized machine code: {@code Washer-03} becomes {@code W3}, the owner's desk {@code Owner}. */
-    public static String machineCode(String machine) {
-        if (machine == null) {
-            return "";
-        }
-        if (machine.equals(SimulationConfig.OWNER_COUNTER)) {
-            return "Owner";
-        }
-        String name = shortMachineName(machine);   // e.g. "Kiosk 1"
-        int space = name.lastIndexOf(' ');
-        return space < 0 ? name : name.charAt(0) + name.substring(space + 1);
     }
 
     /** {@code Customer-07} becomes {@code C07}; works for any number of digits. */

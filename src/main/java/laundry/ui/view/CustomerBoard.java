@@ -28,7 +28,7 @@ import laundry.util.TimeFormat;
 public final class CustomerBoard extends VBox {
 
     private static final int COLUMNS = 10;
-    private static final double TILE_WIDTH = 44;
+    private static final double TILE_WIDTH = 32;   // just the number; colour and tooltip say the rest
     private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
 
     private final GridPane grid = new GridPane();
@@ -43,13 +43,11 @@ public final class CustomerBoard extends VBox {
      */
     private static final class Tile {
         private final VBox box;
-        private final Label where;
         private final int number;
         private CustomerSnapshot latest;
 
-        private Tile(VBox box, Label where, int number) {
+        private Tile(VBox box, int number) {
             this.box = box;
-            this.where = where;
             this.number = number;
         }
 
@@ -57,9 +55,6 @@ public final class CustomerBoard extends VBox {
             return box;
         }
 
-        Label where() {
-            return where;
-        }
 
         String tooltipText() {
             return latest == null ? String.format("Customer-%02d has not arrived yet", number) : describe(latest);
@@ -71,7 +66,10 @@ public final class CustomerBoard extends VBox {
         Label title = new Label("All customers");
         title.getStyleClass().add("panel-title");
         summary.getStyleClass().add("panel-meta");
-        Label hint = new Label("click a tile to follow a customer");
+        title.setMinWidth(Region.USE_PREF_SIZE);
+        summary.setMinWidth(Region.USE_PREF_SIZE);
+        Label hint = new Label("click to follow");
+        hint.setMinWidth(0);
         hint.getStyleClass().add("panel-hint");
         HBox header = new HBox(8, title, summary, hint);
         header.setAlignment(Pos.BASELINE_LEFT);
@@ -96,9 +94,8 @@ public final class CustomerBoard extends VBox {
         for (int number = 1; number <= count; number++) {
             Label id = new Label(CustomerStage.shortId(number));
             id.getStyleClass().add("tile-id");
-            Label where = new Label();
-            where.getStyleClass().add("tile-where");
-            VBox box = new VBox(0, id, where);
+            VBox box = new VBox(0, id);
+            box.setAlignment(javafx.geometry.Pos.CENTER);
             box.getStyleClass().add("customer-tile");
             box.setMinWidth(TILE_WIDTH);
             box.setPrefWidth(TILE_WIDTH);
@@ -106,7 +103,7 @@ public final class CustomerBoard extends VBox {
             box.setCursor(Cursor.HAND);
             int customerNumber = number;
             box.setOnMouseClicked(e -> select(customerNumber));
-            Tile tile = new Tile(box, where, number);
+            Tile tile = new Tile(box, number);
             Tooltip tooltip = new Tooltip();
             tooltip.setShowDelay(Duration.millis(250));
             tooltip.setOnShowing(e -> tooltip.setText(tile.tooltipText()));
@@ -139,12 +136,12 @@ public final class CustomerBoard extends VBox {
             arrived[index] = true;
             Tile tile = tiles.get(index);
             tile.latest = customer;
-            show(tile, CustomerStage.of(customer), CustomerStage.whereabouts(customer));
+            show(tile, CustomerStage.of(customer));
         }
         for (int i = 0; i < tiles.size(); i++) {
             if (!arrived[i]) {
                 tiles.get(i).latest = null;
-                show(tiles.get(i), CustomerStage.NOT_ARRIVED, "—");
+                show(tiles.get(i), CustomerStage.NOT_ARRIVED);
             }
         }
         summary.setText(customers.size() + " of " + tiles.size() + " arrived");
@@ -153,13 +150,12 @@ public final class CustomerBoard extends VBox {
     public void clear() {
         for (Tile tile : tiles) {
             tile.latest = null;
-            show(tile, CustomerStage.NOT_ARRIVED, "—");
+            show(tile, CustomerStage.NOT_ARRIVED);
         }
         summary.setText("0 of " + tiles.size() + " arrived");
     }
 
-    private static void show(Tile tile, CustomerStage stage, String where) {
-        tile.where().setText(where);
+    private static void show(Tile tile, CustomerStage stage) {
         ObservableList<String> classes = tile.box().getStyleClass();
         if (classes.size() != 2 || !classes.get(1).equals(stage.styleClass())) {
             classes.setAll("customer-tile", stage.styleClass());

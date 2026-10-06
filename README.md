@@ -6,7 +6,7 @@ The program simulates a self-service laundromat with 6 washing machines, 4 dryer
 
 ![Running simulation](docs/screenshots/normal-running.png)
 
-*A normal run: washers turning, one washer in red after a fault, a dryer tumbling and a kiosk taking a card. Customers move left to right through washing, drying and payment; the board on the right shows where all 50 customers are.*
+*A normal run: washer drums spinning, dryers showing heat, a kiosk taking a card. Customers move left to right through washing, drying and payment; the board on the left shows where all 50 customers are.*
 
 ## Contents
 
@@ -40,7 +40,7 @@ An internet connection is needed the first time, so Maven can download its depen
 - **Java 21**, using only `java.util.concurrent` for the concurrency: `Thread`, `Semaphore`, `ReentrantLock`, `synchronized`, `AtomicInteger`, `CountDownLatch`, `ScheduledThreadPoolExecutor`, `ConcurrentLinkedQueue` and `CopyOnWriteArrayList`.
 - **JavaFX 21** for the window.
 - **[AtlantaFX](https://github.com/mkpaz/atlantafx) Primer Light** as the base theme (an open-source JavaFX port of GitHub's Primer design system). `src/main/resources/styles/app.css` keeps the base neutral (near-white background, white panels) and adds a soft colour tint to each of the three stages only.
-- **Colour rule: one colour means one thing, everywhere.** Washing blue, drying apricot, paying lilac, queuing amber, failure pure red, "off" (offline machine, stopped, idle) white with dark grey, available machine green, customer left sand brown, simulation running teal, not arrived a dashed beige outline. Every state also has a text label, so nothing depends on colour alone.
+- **Colour rule: one colour means one thing, everywhere.** Washing blue, drying apricot, paying lilac, queuing amber, failure pure red, "off" (offline machine, stopped, idle) white with dark grey, available machine green, customer left sand brown, simulation running teal, not arrived a dashed beige outline. Every state also has a text label, so nothing depends on colour alone. The event log stays black except for finished steps (washing finished in blue, drying finished in brown, payment finished in green) and failures in red.
 - **Fonts** (all bundled under the SIL Open Font License in `src/main/resources/fonts`): Plus Jakarta Sans for headings, Inter for body text, JetBrains Mono for the clock, timers, customer IDs and the event log.
 - **JUnit 5** for the automated tests.
 
@@ -80,7 +80,7 @@ The packaged jar contains the JavaFX libraries for the operating system it was b
 
 | Control | Shortcut | What it does |
 |---------|----------|--------------|
-| **Scenario menu** | | Normal day (the assignment), Congested day (bonus) or Breakdown day (extra, see below). |
+| **Scenario menu** | | Normal day (the assignment), Congested day (the bonus requirement) or Breakdown day (an optional extension, see below). The menu itself only shows the day names. |
 | **Start** | F5 | Starts the selected scenario with 50 customers. Start and the menu are disabled while a run is in progress, so there can never be two sets of customers. |
 | **Stop** | Esc | Asks for confirmation, then interrupts every simulation thread, returns all machines and ends the run. |
 | **Reset** | Ctrl+R | Clears the screen after a run has completed or been stopped. |
@@ -99,7 +99,7 @@ The window is laid out to follow a customer's journey from left to right, so som
 2. Flow strip: how many customers are at each step right now, in journey order: not arrived yet, waiting for a washer, washing, waiting for a dryer, drying, waiting to pay, paying, left. A red counter on the right shows customers currently waiting to retry after a failure. The counts come from the customers' real states and always add up to 50.
 3. Three stage columns sharing the main width: (1) Washing, (2) Drying, (3) Payment & exit, each in its own colour. Each column shows how many machines are busy and the average queue wait so far, its own queue (the customers waiting for that step, longest wait first) and its machines. Washers and dryers sit two to a row and fill their column. In the payment column the kiosks keep their natural size and the rest of the column lists the customers who have left (newest first, with the time they left and how long their visit took).
 
-   Every machine is drawn simply, and it moves only while a customer is really using it: its drum blades turn, and the time the customer has used so far is drawn around the machine's own outline. That is a ring around the washer's round door, a line around the dryer's square window, and a line around the kiosk's screen (which shows who is paying). After a fault the same outline counts down the reset in red.
+   Every machine is drawn simply, and it moves only while a customer is really using it: the washer drum rocks back and forth and then spins fast near the end of the cycle, the dryer window shows rising heat lines, and the kiosk takes a card into its slot. The time the customer has used so far is drawn around the machine's own outline. That is a ring around the washer's round door, a line around the dryer's square window, and a line around the kiosk's screen (which shows who is paying). After a fault the same outline counts down the reset in red.
 
    Under each drawing the card says in plain words what is happening ("Customer-12", "washing · 3.2 s left", "Free · last: C09") with a short status badge (FREE, IN USE, FAULT, OFFLINE, BROKEN). A machine that fails turns pure red and its ring or bar counts down until it is fixed; offline and broken machines are white and dark grey. In the congested scenario the payment column also shows what the owner is doing.
 4. All customers: a compact grid with one tile per customer. Dashed until the customer arrives, amber while queuing (with the queue: "→ wash", "→ dry", "→ pay"), solid blue, apricot or lilac while using a machine (with its code, e.g. W3, D2, K1), red while waiting to retry after a failure, sand once they have left.
@@ -119,13 +119,13 @@ Press **Start simulation**. Customers arrive every 0-3 seconds. A run takes abou
 
 ### Bonus: congested scenario
 
-Press **Run congested scenario**. Both kiosks show OFFLINE, so customers who finish drying queue at the payment area and the queue really grows. When the 30th customer joins it, that customer's thread calls the owner. You can see this in the log as `[Owner] [Customer-30-Thread] 30 customers are waiting ...`. The owner thread then travels in (3 s) and opens the **Owner-Desk**, a manual payment point that serves one customer at a time. The run takes a little over 2 minutes.
+Choose **Congested day** and press Start. Both kiosks show OFFLINE, so customers who finish drying queue at the payment area and the queue really grows. When the 30th customer joins it, that customer's thread calls the owner. You can see this in the log as `[Owner] [Customer-30-Thread] 30 customers are waiting ...`. The owner thread then travels in (3 s) and opens the **Owner-Desk**, a manual payment point that serves one customer at a time. The run takes a little over 2 minutes.
 
 ![Congested scenario](docs/screenshots/congested-owner-called.png)
 
 ### Extra: breakdown day
 
-This scenario is **not** part of the brief. It is an optional extension, and the normal and congested days are unchanged. Choose **Breakdown day (extra)** and press Start. At random times between 15 s and 45 s, one kiosk and one or two washers break down for good. A machine that is idle goes out of order immediately. A machine that is in use (or resetting after a failure) first finishes its current customer's cycle, so nobody loses a machine halfway through. Out-of-order machines show a white and dark grey OUT OF ORDER badge with the time they broke, and customers carry on with the remaining machines. At least one washer and one kiosk always keep working, so the day can always finish. In a test run Kiosk-01 broke after Customer-20's payment and Washer-01 and Washer-04 broke a few seconds later; all 50 customers were still served (1:56).
+This scenario is **not** part of the brief. It is an optional extension, and the normal and congested days are unchanged. Choose **Breakdown day** and press Start. At random times between 15 s and 45 s, one kiosk and one or two washers break down for good. A machine that is idle goes out of order immediately. A machine that is in use (or resetting after a failure) first finishes its current customer's cycle, so nobody loses a machine halfway through. Out-of-order machines show a white and dark grey OUT OF ORDER badge with the time they broke, and customers carry on with the remaining machines. At least one washer and one kiosk always keep working, so the day can always finish. In a test run Kiosk-01 broke after Customer-20's payment and Washer-01 and Washer-04 broke a few seconds later; all 50 customers were still served (1:56).
 
 ![Breakdown day](docs/screenshots/breakdown-day.png)
 

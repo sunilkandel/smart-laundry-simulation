@@ -19,10 +19,12 @@ import laundry.model.MachineType;
  * A simple drawing of one machine: a washer with a round door, a dryer with a square window, or a
  * payment kiosk with a screen.
  *
- * <p>The drawing only shows the real machine state from the latest {@link MachineSnapshot}. While a
- * customer uses the machine its drum blades turn, and the time the customer has used so far is
- * traced around the machine's own outline: a ring around the washer door, a line around the dryer
- * window and around the kiosk screen. After a fault the same outline counts down the reset in red.
+ * <p>The drawing only shows the real machine state from the latest {@link MachineSnapshot}. The time
+ * a customer has used so far is traced around the machine's own outline (a ring around the washer
+ * door, a line around the dryer window and the kiosk screen), and each machine moves the way it
+ * would in a real laundromat: the washer drum sways back and forth and then spins fast at the end,
+ * warm air rises in the dryer, and the customer's card goes into the kiosk. After a fault the same
+ * outline counts down the reset in red.
  */
 final class MachineArt extends Region {
 
@@ -121,7 +123,10 @@ final class MachineArt extends Region {
         g.setFill(windowFill(WASH));
         g.fillOval(cx - glass, cy - glass, 2 * glass, 2 * glass);
         if (busy()) {
-            blades(g, cx, cy, glass, t, WASH);
+            // Like a real washer: the drum sways back and forth while washing, and spins fast for
+            // the last fifth of the cycle (the spin cycle).
+            double angle = machine.progress() < 0.8 ? 1.3 * Math.sin(t * 2.4) : t * 12;
+            blades(g, cx, cy, glass, angle, WASH);
         }
 
         // ring around the door: track, then the part of the cycle already used
@@ -152,7 +157,7 @@ final class MachineArt extends Region {
         g.setFill(windowFill(DRY));
         g.fillRoundRect(wx, wy, win, win, 8, 8);
         if (busy()) {
-            blades(g, wx + win / 2, wy + win / 2, win * 0.42, t * 0.7, DRY);
+            heatWaves(g, wx, wy, win, t);
         }
         if (busy() || failed()) {
             traceAround(g, wx - 7, wy - 7, win + 14, win + 14, failed() ? FAIL : DRY);
@@ -189,9 +194,18 @@ final class MachineArt extends Region {
         if (busy() || failed()) {
             traceAround(g, sx - 5, sy - 5, sw + 10, sh + 10, failed() ? FAIL : PAY);
         }
-        // card slot
+        // the customer's card slides into the slot at the start of the payment and stays in
+        double slotY = h - 13;
+        double slotW = bodyW * 0.3;
+        if (busy()) {
+            double inserted = Math.min(1.0, machine.progress() * 3);
+            double cardH = 12;
+            g.setFill(PAY);
+            g.fillRoundRect(x + bodyW / 2 - slotW * 0.35, slotY - cardH + 2 + inserted * (cardH - 4),
+                    slotW * 0.7, cardH, 3, 3);
+        }
         g.setFill(OFF);
-        g.fillRoundRect(x + bodyW / 2 - bodyW * 0.15, h - 13, bodyW * 0.3, 4, 3, 3);
+        g.fillRoundRect(x + bodyW / 2 - slotW / 2, slotY, slotW, 4, 3, 3);
     }
 
     private Color windowFill(Color accent) {
@@ -199,14 +213,14 @@ final class MachineArt extends Region {
             return Color.web("#FFE9E9");
         }
         if (busy()) {
-            return Color.color(accent.getRed(), accent.getGreen(), accent.getBlue(), 0.16);
+            return Color.color(accent.getRed(), accent.getGreen(), accent.getBlue(), 0.10);
         }
         return off() ? Color.WHITE : GLASS;
     }
 
-    /** Three drum blades turning around (cx, cy). */
-    private static void blades(GraphicsContext g, double cx, double cy, double radius, double t, Color accent) {
-        double angle = t * 3.0;
+    /** Three drum blades around (cx, cy), turned to {@code angle} radians. */
+    private static void blades(GraphicsContext g, double cx, double cy, double radius, double angle,
+                               Color accent) {
         g.setStroke(accent);
         g.setLineWidth(2.5);
         g.setLineCap(StrokeLineCap.ROUND);
@@ -214,6 +228,29 @@ final class MachineArt extends Region {
             double a = angle + i * 2 * Math.PI / 3;
             g.strokeLine(cx + Math.cos(a) * radius * 0.25, cy + Math.sin(a) * radius * 0.25,
                     cx + Math.cos(a) * radius * 0.85, cy + Math.sin(a) * radius * 0.85);
+        }
+    }
+
+    /** Three wavy lines of warm air rising inside the dryer window. */
+    private static void heatWaves(GraphicsContext g, double x, double y, double size, double t) {
+        g.setStroke(DRY);
+        g.setLineWidth(2);
+        g.setLineCap(StrokeLineCap.ROUND);
+        double margin = size * 0.16;
+        double rise = (t * 0.35) % 1.0;   // the waves drift upwards
+        for (int i = 0; i < 3; i++) {
+            double lx = x + size * (0.27 + i * 0.23);
+            g.beginPath();
+            for (double dy = 0; dy <= size - 2 * margin; dy += 2) {
+                double yy = y + size - margin - dy;
+                double xx = lx + Math.sin((dy / size + rise + i * 0.3) * 2 * Math.PI * 1.5) * size * 0.05;
+                if (dy == 0) {
+                    g.moveTo(xx, yy);
+                } else {
+                    g.lineTo(xx, yy);
+                }
+            }
+            g.stroke();
         }
     }
 

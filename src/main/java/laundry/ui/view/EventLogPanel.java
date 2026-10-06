@@ -134,22 +134,27 @@ public final class EventLogPanel extends VBox {
 
     private static final class EventCell extends ListCell<SimulationEvent> {
         private static final PseudoClass FAILURE = PseudoClass.getPseudoClass("failure");
-        private static final PseudoClass SUCCESS = PseudoClass.getPseudoClass("success");
-        private static final PseudoClass NOTICE = PseudoClass.getPseudoClass("notice");
+        private static final PseudoClass WASHED = PseudoClass.getPseudoClass("washed");
+        private static final PseudoClass DRIED = PseudoClass.getPseudoClass("dried");
+        private static final PseudoClass PAID = PseudoClass.getPseudoClass("paid");
 
+        /**
+         * Only finished steps are coloured (washing done blue, drying done brown, payment done
+         * green) and failures red; every other line stays black, so the eye goes to what changed.
+         */
         @Override
         protected void updateItem(SimulationEvent event, boolean empty) {
             super.updateItem(event, empty);
-            boolean failure = !empty && event != null
-                    && (event.type() == EventType.FAILURE || event.type() == EventType.BREAKDOWN
+            boolean has = !empty && event != null;
+            boolean failure = has && (event.type() == EventType.FAILURE || event.type() == EventType.BREAKDOWN
                     || event.type() == EventType.ERROR);
-            boolean success = !empty && event != null && event.type() == EventType.SERVED;
-            boolean notice = !empty && event != null
-                    && (event.type() == EventType.OWNER || event.type() == EventType.SYSTEM
-                    || event.type() == EventType.MACHINE_RESET);
+            String machine = has && event.type() == EventType.RELEASED && event.resource() != null
+                    ? event.resource() : "";
             pseudoClassStateChanged(FAILURE, failure);
-            pseudoClassStateChanged(SUCCESS, success);
-            pseudoClassStateChanged(NOTICE, notice);
+            pseudoClassStateChanged(WASHED, machine.startsWith("Washer"));
+            pseudoClassStateChanged(DRIED, machine.startsWith("Dryer"));
+            pseudoClassStateChanged(PAID, has && (event.type() == EventType.SERVED
+                    || machine.startsWith("Kiosk") || machine.startsWith("Owner")));
             if (empty || event == null) {
                 setText(null);
                 return;

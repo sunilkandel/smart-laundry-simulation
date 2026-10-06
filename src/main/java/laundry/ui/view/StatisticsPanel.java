@@ -60,17 +60,18 @@ public final class StatisticsPanel extends VBox {
         diagnostics.setVgap(3);
         addPair(diagnostics, 0, 0, "Arrived", arrived);
         addPair(diagnostics, 0, 1, "In the laundry", inside);
-        addPair(diagnostics, 0, 2, "Retries", retries);
         addPair(diagnostics, 1, 0, "Washer failures", washerFailures);
         addPair(diagnostics, 1, 1, "Kiosk failures", kioskFailures);
-        addPair(diagnostics, 1, 2, "Max kiosks in use", maxPayment);
-        addPair(diagnostics, 2, 0, "Longest queue W/D/P", longestQueues);
-        Label waitCaption = caption("Avg wait W/D/P");
-        diagnostics.add(waitCaption, 2, 2);
-        diagnostics.add(waits, 3, 2, 3, 1);
-        diagnostics.add(caption("Owner"), 0, 3);
-        diagnostics.add(owner, 1, 3, 5, 1);
-        for (int column = 0; column < 6; column++) {
+        addPair(diagnostics, 2, 0, "Retries", retries);
+        addPair(diagnostics, 2, 1, "Max kiosks in use", maxPayment);
+        diagnostics.add(caption("Longest queue W/D/P"), 0, 3);
+        diagnostics.add(longestQueues, 1, 3, 3, 1);
+        diagnostics.add(caption("Avg wait W/D/P"), 0, 4);
+        diagnostics.add(waits, 1, 4, 3, 1);
+        diagnostics.add(caption("Owner"), 0, 5);
+        diagnostics.add(owner, 1, 5, 3, 1);
+        owner.setWrapText(true);
+        for (int column = 0; column < 4; column++) {
             ColumnConstraints constraints = new ColumnConstraints();
             constraints.setMinWidth(Region.USE_PREF_SIZE);
             if (column % 2 == 1) {

@@ -91,7 +91,7 @@ public final class SimulationController {
 
     private static final Logger LOGGER = Logger.getLogger(SimulationController.class.getName());
     private static final Duration REFRESH_INTERVAL = Duration.millis(100);
-    private static final double SIDE_WIDTH = 500;
+    private static final double SIDE_WIDTH = 380;
 
     // UI state below is only touched on the FX Application Thread.
     private LaundrySimulation simulation;
@@ -160,9 +160,9 @@ public final class SimulationController {
         }
         // Recognition rather than recall: every control explains itself and shows its shortcut.
         startNormal.setTooltip(tip("Start the selected scenario with 50 customers (F5)"));
-        scenarioChoice.setTooltip(tip("Normal day: the assignment's requirements.\n"
-                + "Congested day (bonus): both kiosks broken, owner called at 30 waiting.\n"
-                + "Breakdown day (extra): one kiosk and one or two washers break down for good."));
+        scenarioChoice.setTooltip(tip("Normal day: a regular day at the laundry.\n"
+                + "Congested day: both kiosks are broken; the owner is called at 30 waiting.\n"
+                + "Breakdown day: one kiosk and one or two washers break down during the day."));
         stop.setTooltip(tip("Stop the run; asks for confirmation first (Esc)"));
         reset.setTooltip(tip("Clear the screen after a finished run (Ctrl+R)"));
         export.setTooltip(tip("Save a text report of the finished run into the reports/ folder (Ctrl+E)"));
@@ -196,6 +196,10 @@ public final class SimulationController {
         side.setMinWidth(SIDE_WIDTH);
         side.setPrefWidth(SIDE_WIDTH);
         side.setMaxWidth(SIDE_WIDTH);
+        for (Region panel : List.of(board, journey, statistics)) {
+            panel.setMinWidth(0);
+            panel.setMaxWidth(SIDE_WIDTH);
+        }
 
         HBox work = new HBox(14, side, stages);   // customers, journey and statistics on the left
         work.getStyleClass().add("work-area");

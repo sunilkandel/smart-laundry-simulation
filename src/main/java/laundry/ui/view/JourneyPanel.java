@@ -3,10 +3,9 @@ package laundry.ui.view;
 import java.util.ArrayList;
 import java.util.List;
 
-import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.layout.FlowPane;
-import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 import laundry.model.CustomerState;
@@ -27,8 +26,10 @@ public final class JourneyPanel extends VBox {
         getStyleClass().add("journey-panel");
         title.getStyleClass().add("panel-title");
         summary.getStyleClass().add("panel-meta");
-        HBox header = new HBox(8, title, summary);
-        header.setAlignment(Pos.BASELINE_LEFT);
+        // Title on its own line, the summary below it, so neither gets cut off in the narrow column.
+        title.setMinWidth(Region.USE_PREF_SIZE);
+        summary.setWrapText(true);
+        VBox header = new VBox(1, title, summary);
         steps.getStyleClass().add("journey-steps");
         steps.prefWrapLengthProperty().bind(widthProperty().subtract(30));
         getChildren().addAll(header, steps);
@@ -129,6 +130,7 @@ public final class JourneyPanel extends VBox {
         Label label = new Label(text);
         label.getStyleClass().add("journey-note");
         label.setWrapText(true);
+        label.setPrefWidth(320);   // wrap inside the narrow left column instead of widening it
         return label;
     }
 }

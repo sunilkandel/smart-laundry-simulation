@@ -146,10 +146,11 @@
 }
 
 .flow-pill {
-    -fx-background-color: -stage-bg;
+    /* Almost white (about 5-10% tint): the colour sits in the number and a thin left edge. */
+    -fx-background-color: derive(-stage-bg, 70%);
     -fx-background-radius: 6px;
-    -fx-border-color: -stage-line;
-    -fx-border-width: 1px;
+    -fx-border-color: -line -line -line -stage-line;
+    -fx-border-width: 1 1 1 3;
     -fx-border-radius: 6px;
     -fx-padding: 4 10 4 10;
     -fx-min-width: 100px;
@@ -412,8 +413,8 @@
     -fx-border-color: -stage-line;
     -fx-background-radius: 4px;
     -fx-border-radius: 4px;
-    -fx-padding: 2 4 2 5;
-    -fx-min-height: 32px;
+    -fx-padding: 2 1 2 1;
+    -fx-min-height: 22px;
 }
 .customer-tile.stage-absent {
     -fx-border-style: segments(3, 3);
@@ -439,17 +440,13 @@
     -fx-font-size: 11px;
     -fx-text-fill: -ink;
 }
-.tile-where {
-    -fx-font-size: 10px;
-    -fx-text-fill: -stage-text;
-}
 .customer-tile.stage-absent .tile-id {
     -fx-text-fill: -absent;
 }
-.customer-tile.stage-washing .tile-id,   .customer-tile.stage-washing .tile-where,
-.customer-tile.stage-drying .tile-id,    .customer-tile.stage-drying .tile-where,
-.customer-tile.stage-paying .tile-id,    .customer-tile.stage-paying .tile-where,
-.customer-tile.stage-failure .tile-id,   .customer-tile.stage-failure .tile-where {
+.customer-tile.stage-washing .tile-id,
+.customer-tile.stage-drying .tile-id,
+.customer-tile.stage-paying .tile-id,
+.customer-tile.stage-failure .tile-id {
     -fx-text-fill: white;
 }
 
@@ -543,9 +540,11 @@
     -fx-background-color: -panel;
     -fx-text-fill: -ink;
 }
+/* Only finished steps get a colour; everything else stays black. */
+.event-log .list-cell:washed  { -fx-text-fill: -wash; }
+.event-log .list-cell:dried   { -fx-text-fill: -dry; }
+.event-log .list-cell:paid    { -fx-text-fill: -free; }
 .event-log .list-cell:failure { -fx-text-fill: -fail-text; }
-.event-log .list-cell:success { -fx-text-fill: -left; }
-.event-log .list-cell:notice  { -fx-text-fill: -ink-muted; }
 .event-log .list-cell:selected { -fx-background-color: -live-bg; }
 
 .customer-table {
@@ -564,7 +563,7 @@
 .exit-panel {
     -fx-background-color: -panel;
     -fx-background-radius: 6px;
-    -fx-border-color: -left-line;
+    -fx-border-color: -pay-line;
     -fx-border-radius: 6px;
     -fx-padding: 7 8 6 8;
     -fx-spacing: 4px;
@@ -573,7 +572,7 @@
 .exit-title {
     -fx-font-family: "Plus Jakarta Sans SemiBold";
     -fx-font-size: 13px;
-    -fx-text-fill: -left;
+    -fx-text-fill: -pay;
 }
 
 .exit-meta {
@@ -590,12 +589,12 @@
 .exit-list .list-cell {
     -fx-font-family: "JetBrains Mono";
     -fx-font-size: 11px;
-    -fx-text-fill: -left;
+    -fx-text-fill: -ink;
     -fx-background-color: transparent;
     -fx-padding: 2 2 2 2;
 }
 .exit-list .list-cell:filled:odd {
-    -fx-background-color: -left-bg;
+    -fx-background-color: -pay-bg;
 }
 
 /* ---------- run progress (header) ---------- */
