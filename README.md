@@ -68,6 +68,7 @@ The simulation can also run without the window and print every event to the cons
 ./mvnw compile
 java -cp target/classes laundry.app.ConsoleRunner                          # normal day
 java -cp target/classes laundry.app.ConsoleRunner congested                # bonus scenario
+java -cp target/classes laundry.app.ConsoleRunner breakdown                # extra scenario
 java -cp target/classes laundry.app.ConsoleRunner congested --save-report  # also save a report to reports/
 ```
 
@@ -118,7 +119,11 @@ Press **Run congested scenario**. Both kiosks show OFFLINE, so customers who fin
 
 ### Extra: breakdown day
 
-This scenario is **not** part of the brief. It is an optional extension, and the normal and congested days are unchanged. Choose **Breakdown day (extra)** and press Start. At random times between 15 s and 45 s, one kiosk and one or two washers break down for good. A machine that is idle goes out of order immediately. A machine that is in use (or resetting after a failure) first finishes its current customer's cycle, so nobody loses a machine halfway through. Out-of-order machines show a white and dark grey OUT OF ORDER badge with the time they broke, and customers carry on with the remaining machines. In a test run Kiosk-01 broke after Customer-20's payment and Washer-01 and Washer-04 broke a few seconds later; all 50 customers were still served (1:56).
+This scenario is **not** part of the brief. It is an optional extension, and the normal and congested days are unchanged. Choose **Breakdown day (extra)** and press Start. At random times between 15 s and 45 s, one kiosk and one or two washers break down for good. A machine that is idle goes out of order immediately. A machine that is in use (or resetting after a failure) first finishes its current customer's cycle, so nobody loses a machine halfway through. Out-of-order machines show a white and dark grey OUT OF ORDER badge with the time they broke, and customers carry on with the remaining machines. At least one washer and one kiosk always keep working, so the day can always finish. In a test run Kiosk-01 broke after Customer-20's payment and Washer-01 and Washer-04 broke a few seconds later; all 50 customers were still served (1:56).
+
+![Breakdown day](docs/screenshots/breakdown-day.png)
+
+*Breakdown day: Kiosk-01 and Washer-05 are out of order (white and dark grey), the flow strip counts only the 5 working washers, and the log shows the "faulty" warning before each breakdown.*
 
 ![Machine timeline](docs/screenshots/machine-timeline.png)
 
@@ -286,7 +291,7 @@ The brief leaves these points open. Each choice is a named value in `SimulationC
 
 All results below were produced in this environment (Linux, OpenJDK 21.0.12). Nothing is copied from expected output.
 
-### Automated tests (`./mvnw test`): 23 tests, all passing
+### Automated tests (`./mvnw test`): 25 tests, all passing
 
 The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50-customer run takes a few seconds. `LaundrySimulationTest` also replays each run's event log machine by machine and fails if a machine is ever acquired while someone else holds it, released by the wrong customer, or used while it is resetting.
 
@@ -308,13 +313,16 @@ The tests run the real simulation code with `timeScale` reduced to 0.05, so a 50
 | - | Reports are written into missing folders and named by date, time and scenario | `ReportExporterTest` | Pass |
 | - | Idle machine breakdown removes its capacity; a busy machine breaks only after its customer finishes; 16 threads using a pool while two machines break down (no double allocation, no lost permits) | `MachinePoolTest` (3 tests) | Pass |
 | - | Breakdown day: planned machines end out of order, everyone is served, and the log replay shows no machine used after it broke down | `breakdownDayTakesPlannedMachinesOutOfOrderAndStillServesEveryone` | Pass |
-| - | All-time history adds up across runs, survives reloading, and a damaged file does not stop the program | `MachineHistoryStoreTest` (2 tests) | Pass |
+| - | All-time history adds up across runs, survives reloading, two programs sharing the file keep each other's runs, and a damaged file does not stop the program | `MachineHistoryStoreTest` (3 tests) | Pass |
+| - | A breakdown day with one washer and one kiosk breaks neither and still finishes | `breakdownDayAlwaysLeavesAWasherAndAKioskWorking` | Pass |
 
 The whole suite was also run 5 times in a row to look for timing-dependent failures: all 13 tests at that point passed in every run. A 14th test was added after the code review (below).
 
 A code review of the finished source found two bugs, both fixed and retested. A congested run with fewer than 30 customers could never call the owner and hung; the owner is now called at 30 or at the total customer count, whichever is smaller. Stopping the console runner with Ctrl+C or SIGTERM printed a stack trace instead of the report; the report is now printed by the thread that ends the run. Checked with SIGTERM: the report printed and every machine was idle.
 
 A second, broader review of the reorganised code found four more bugs, also fixed. A cycle cut short by Stop was counted as a completed machine cycle (the stop test now compares each machine's completed cycles with the log, and fails without the fix). Console arguments had become case-sensitive and typos were ignored; they are case-insensitive again and unknown ones are rejected. Ctrl+C during the console report could cut the saved file short; the shutdown hook now waits for it. The end of a run waited a fixed 3 s for machine resets; it now waits for the longest (scaled) reset.
+
+A third review, of the breakdown scenario, machine history and timeline, found four more bugs, all fixed. The timeline tab stayed blank when opened after a run. Saving the history overwrote the whole file, which could erase runs saved by the console runner; saves now re-read the file under a file lock and merge (tested with two programs sharing one file). With very few machines a breakdown day could break the last washer or kiosk and never finish; one of each now always survives (tested with one washer and one kiosk). The flow strip counted broken machines as in service.
 
 ### Real-time runs (time scale 1.0)
 
@@ -385,7 +393,7 @@ In the congested GUI run, `Customer-30-Thread` called the owner at 00:51.5 when 
 
 ## Known limitations
 
-- Run length: the brief asks for about 60 seconds but also for arrivals every 0-3 s. 50 customers at an average gap of 1.5 s take about 75 s just to arrive, so with the required timings a run lasts about 1.5 minutes (2+ minutes congested). This matches the brief's other statement that a run should take 1-2 minutes. The arrival timing was not changed to hit 60 s.
+- Run length: the brief asks for about 60 seconds but also for arrivals every 0-3 s. 50 customers at an average gap of 1.5 s take about 75 s just to arrive, so with the required timings a run lasts about 1.5 minutes (about 2 minutes for the congested and breakdown days). This matches the brief's other statement that a run should take 1-2 minutes. The arrival timing was not changed to hit 60 s.
 - Waiting room size: the brief gives no limit, so any number of customers can wait.
 - Queue order on screen: the queue line lists waiting customers from longest wait to shortest. The fair semaphore serves threads in the order they joined the queue, which is the same order in practice. The display comes from each customer's own state, because the semaphore's internal queue is not readable.
 - There is no Pause button. Pausing would need every sleeping customer thread to stop its clock, and the brief does not ask for it, so I left it out rather than add an unsafe version.
