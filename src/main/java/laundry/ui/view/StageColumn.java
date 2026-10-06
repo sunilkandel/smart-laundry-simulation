@@ -5,12 +5,17 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.LongUnaryOperator;
 
+import javafx.animation.AnimationTimer;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.RowConstraints;
 import javafx.scene.layout.VBox;
 
 import laundry.history.MachineLifetime;
@@ -27,12 +32,31 @@ import laundry.util.TimeFormat;
 public final class StageColumn extends VBox {
 
     private static final double MIN_WIDTH = 240;
-    private static final int MAX_CHIPS = 21;
+    /** Approximate width of one queue chip plus its gap, used to fit the chips into two rows. */
+    private static final double CHIP_WIDTH = 39;
+    private static final double CHIP_HEIGHT = 19;
 
     private final Label usage = new Label();
     private final Label queueTitle = new Label();
     private final FlowPane chips = new FlowPane(4, 4);
-    private final VBox cards = new VBox(6);
+    private final GridPane cards = new GridPane();
+    private static final int MAX_CARD_COLUMNS = 2;
+    private int cardColumns = MAX_CARD_COLUMNS;
+    // Redraws the machine drawings about 30 times a second; only machines in use actually repaint.
+    private final AnimationTimer animation = new AnimationTimer() {
+        private long last;
+
+        @Override
+        public void handle(long now) {
+            if (now - last < 33_000_000L) {
+                return;
+            }
+            last = now;
+            for (MachineCard card : cardViews) {   // only machines in use actually repaint
+                card.animate(now);
+            }
+        }
+    };
     private final Label note = new Label();
     private final List<MachineCard> cardViews = new ArrayList<>();
     private final List<String> shownNames = new ArrayList<>();
@@ -41,7 +65,9 @@ public final class StageColumn extends VBox {
 
     public StageColumn(int step, String title, String stageClass) {
         getStyleClass().addAll("stage-column", stageClass);
+        // Same preferred width for all three columns, so the extra space is shared equally.
         setMinWidth(MIN_WIDTH);
+        setPrefWidth(MIN_WIDTH);
         setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(this, Priority.ALWAYS);
 
@@ -58,15 +84,21 @@ public final class StageColumn extends VBox {
         chips.prefWrapLengthProperty().bind(widthProperty().subtract(40));
         VBox queue = new VBox(5, queueTitle, chips);
         queue.getStyleClass().add("queue-box");
+        // The queue and the owner note are never squeezed; only the filler (exit list) gives way.
+        queue.setMinHeight(Region.USE_PREF_SIZE);
 
         note.getStyleClass().add("stage-note");
         note.setWrapText(true);
+        note.setMinHeight(Region.USE_PREF_SIZE);
         note.setManaged(false);
         note.setVisible(false);
 
+        cards.setHgap(6);
+        cards.setVgap(8);
         VBox.setVgrow(cards, Priority.ALWAYS);
         getChildren().addAll(header, queue, cards, note);
         showQueue(List.of());
+        animation.start();
     }
 
     /**
@@ -125,6 +157,7 @@ public final class StageColumn extends VBox {
 
     public void clear() {
         cards.getChildren().clear();
+        cards.getRowConstraints().clear();
         cardViews.clear();
         shownNames.clear();
         usage.setText("");
@@ -135,7 +168,12 @@ public final class StageColumn extends VBox {
     private void showQueue(List<String> waitingIds) {
         queueTitle.setText("Queue · " + waitingIds.size() + " waiting");
         List<Label> labels = new ArrayList<>();
-        int shown = Math.min(waitingIds.size(), MAX_CHIPS);
+        // At most two rows of chips (the last places show "+N more"), so a long queue never pushes
+        // into the machines below; the exact count is in the queue title.
+        double available = chips.getWidth() > 0 ? chips.getWidth() : 200;
+        int perRow = Math.max(3, (int) (available / CHIP_WIDTH));
+        int capacity = 2 * perRow;
+        int shown = waitingIds.size() <= capacity ? waitingIds.size() : capacity - 2;   // "+N more" is wider than a chip
         for (int i = 0; i < shown; i++) {
             Label chip = new Label(waitingIds.get(i));
             chip.getStyleClass().add("queue-chip");
@@ -152,6 +190,10 @@ public final class StageColumn extends VBox {
             labels.add(empty);
         }
         chips.getChildren().setAll(labels);
+        // JavaFX sizes a wrapping FlowPane inside a VBox as if it had one row, so the second row would
+        // slide under the machines; reserve the height of the rows actually shown.
+        int rows = labels.size() <= perRow ? 1 : 2;
+        chips.setMinHeight(rows * CHIP_HEIGHT + (rows - 1) * chips.getVgap());
     }
 
     private void rebuildCardsIfMachinesChanged(List<MachineSnapshot> machines) {
@@ -160,17 +202,38 @@ public final class StageColumn extends VBox {
             return;
         }
         cards.getChildren().clear();
+        cards.getRowConstraints().clear();
         cardViews.clear();
         shownNames.clear();
         shownNames.addAll(names);
-        for (String name : names) {
-            MachineCard card = new MachineCard(name);
-            card.setLifetimeSource(lifetimeSource);
+        // Washers and dryers sit two to a row so they can share the column's height. Two kiosks are
+        // stacked one per row instead, which gives the terminal drawing the full column width.
+        cardColumns = !stretchMachines && names.size() <= 2 ? 1 : MAX_CARD_COLUMNS;
+        cards.getColumnConstraints().clear();
+        for (int c = 0; c < cardColumns; c++) {
+            ColumnConstraints column = new ColumnConstraints();
+            column.setPercentWidth(100.0 / cardColumns);
+            column.setFillWidth(true);
+            cards.getColumnConstraints().add(column);
+        }
+        int rows = (names.size() + cardColumns - 1) / cardColumns;
+        for (int r = 0; r < rows; r++) {
+            RowConstraints row = new RowConstraints();
+            // Washers and dryers share the column's full height; kiosks keep their natural size.
+            row.setVgrow(stretchMachines ? Priority.ALWAYS : Priority.NEVER);
+            row.setFillHeight(true);
             if (stretchMachines) {
-                VBox.setVgrow(card, Priority.ALWAYS);
+                row.setPercentHeight(100.0 / rows);
             }
+            cards.getRowConstraints().add(row);
+        }
+        for (int i = 0; i < names.size(); i++) {
+            MachineCard card = new MachineCard(names.get(i));
+            card.setLifetimeSource(lifetimeSource);
+            card.setMaxWidth(Double.MAX_VALUE);
+            card.setMaxHeight(Double.MAX_VALUE);
             cardViews.add(card);
-            cards.getChildren().add(card);
+            cards.add(card, i % cardColumns, i / cardColumns);
         }
     }
 }

@@ -91,7 +91,7 @@ public final class SimulationController {
 
     private static final Logger LOGGER = Logger.getLogger(SimulationController.class.getName());
     private static final Duration REFRESH_INTERVAL = Duration.millis(100);
-    private static final double SIDE_WIDTH = 540;
+    private static final double SIDE_WIDTH = 500;
 
     // UI state below is only touched on the FX Application Thread.
     private LaundrySimulation simulation;

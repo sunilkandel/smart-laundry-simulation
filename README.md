@@ -6,7 +6,7 @@ The program simulates a self-service laundromat with 6 washing machines, 4 dryer
 
 ![Running simulation](docs/screenshots/normal-running.png)
 
-*A normal run: customers move left to right through washing, drying and payment; the board on the right shows where all 50 customers are.*
+*A normal run: washers turning, one washer in red after a fault, a dryer tumbling and a kiosk taking a card. Customers move left to right through washing, drying and payment; the board on the right shows where all 50 customers are.*
 
 ## Contents
 
@@ -95,7 +95,14 @@ The window is laid out to follow a customer's journey from left to right, so som
 
 1. Header: scenario, run status (Idle, Running, Completed, Stopped), the simulation clock and a progress bar showing how many of the 50 customers have been served.
 2. Flow strip: how many customers are at each step right now, in journey order: not arrived yet, waiting for a washer, washing, waiting for a dryer, drying, waiting to pay, paying, left. A red counter on the right shows customers currently waiting to retry after a failure. The counts come from the customers' real states and always add up to 50.
-3. Three stage columns sharing the main width: (1) Washing, (2) Drying, (3) Payment & exit, each in its own colour. Each column shows how many machines are busy and the average queue wait so far, its own queue (the customers waiting for that step, longest wait first) and its machines. Washers and dryers stretch to fill their column. In the payment column the kiosks keep their natural size and the rest of the column lists the customers who have left (newest first, with the time they left and how long their visit took). A machine card shows its status badge (AVAILABLE, BUSY, FAILED, OFFLINE), who is using it or who used it last, the time left, a progress bar, and how many cycles it has done, how many times it failed and how busy it has been. A failed machine turns pure red and counts down until it is back. In the congested scenario the payment column also shows what the owner is doing.
+3. Three stage columns sharing the main width: (1) Washing, (2) Drying, (3) Payment & exit, each in its own colour. Each column shows how many machines are busy and the average queue wait so far, its own queue (the customers waiting for that step, longest wait first) and its machines. Washers and dryers sit two to a row and fill their column. In the payment column the kiosks keep their natural size and the rest of the column lists the customers who have left (newest first, with the time they left and how long their visit took).
+
+   Every machine is drawn, and the drawing moves only while a customer is really using it:
+   - **Washer:** front-loading machine with a round door. While washing, water moves in the drum, the clothes and drum turn, and a ring around the door fills with the cycle; in the last fifth of the cycle the drum spins faster, like a real spin cycle.
+   - **Dryer:** cabinet with a rectangular window. While drying, the clothes tumble, warm air rises in the window, and a heat bar underneath fills with the cycle.
+   - **Kiosk:** payment terminal with a screen, keypad and card slot. While a customer pays, their card goes into the slot, the screen shows their name with "Processing..." and a bar fills.
+
+   Under each drawing the card says in plain words what is happening ("Customer-12", "washing · 3.2 s left", "Free · last: C09") with a short status badge (FREE, IN USE, FAULT, OFFLINE, BROKEN). A machine that fails turns pure red and its ring or bar counts down until it is fixed; offline and broken machines are white and dark grey. In the congested scenario the payment column also shows what the owner is doing.
 4. All customers: a compact grid with one tile per customer. Dashed until the customer arrives, amber while queuing (with the queue: "→ wash", "→ dry", "→ pay"), solid blue, apricot or lilac while using a machine (with its code, e.g. W3, D2, K1), red while waiting to retry after a failure, sand once they have left.
 5. Customer journey: click any tile to follow that customer. Every step is listed in order with its duration: arrival time, each queue, each machine, any failure and retry wait, and the total. It updates live.
 6. Statistics: the four required statistics in a 2 x 2 grid, with diagnostics below (failures, retries, longest queues, average queue waits, owner status).
@@ -103,7 +110,7 @@ The window is laid out to follow a customer's journey from left to right, so som
 
 ![Machine failure](docs/screenshots/machine-failure.png)
 
-*A washer failure early in a congested run: Washer-02 is pure red and counting down to its reset, C02's tile is red while the customer waits to retry, and the flow strip counts one customer retrying. The two kiosks are off for the day (white and dark grey).*
+*A washer failure in a normal run: the washer is pure red and its ring counts down to the reset, the customer's tile is red while they wait to retry, and the flow strip counts one customer retrying.*
 
 ### Normal scenario
 

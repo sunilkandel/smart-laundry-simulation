@@ -7,7 +7,6 @@ import javafx.css.PseudoClass;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.control.Label;
-import javafx.scene.control.ProgressBar;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -23,8 +22,9 @@ import laundry.model.MachineStatus;
 import laundry.util.TimeFormat;
 
 /**
- * Compact panel for one machine. It only shows a snapshot of the real machine state and has no
- * timer or animation of its own. Status is shown as text (badge) as well as colour.
+ * One machine: its name and status, a drawing of the machine (see {@link MachineArt}) and a plain
+ * description of what it is doing. It only shows snapshots of the real machine state. Status is
+ * always given as text (badge and description) as well as colour.
  */
 public final class MachineCard extends VBox {
 
@@ -37,8 +37,8 @@ public final class MachineCard extends VBox {
     private final Label badge = new Label();
     private final Label occupant = new Label();
     private final Label timer = new Label();
-    private final ProgressBar progress = new ProgressBar(0);
     private final Label usage = new Label();
+    private MachineArt art;           // created on the first snapshot, when the machine type is known
     private final Tooltip tooltip = new Tooltip();
     private MachineSnapshot latest;
     private long latestBusyPercent;
@@ -50,18 +50,17 @@ public final class MachineCard extends VBox {
 
     public MachineCard(String machineName) {
         getStyleClass().add("machine-card");
-        Label name = new Label(machineName);
+        // "Washer 1" rather than "Washer-01": shorter, and easier to read for anyone watching.
+        Label name = new Label(CustomerStage.shortMachineName(machineName));
         name.getStyleClass().add("machine-name");
         badge.getStyleClass().add("badge");
         occupant.getStyleClass().add("machine-occupant");
         timer.getStyleClass().add("machine-timer");
-        timer.setMinWidth(Region.USE_PREF_SIZE);
-        progress.getStyleClass().add("machine-progress");
-        progress.setMaxWidth(Double.MAX_VALUE);
+        occupant.setMinWidth(0);
         usage.getStyleClass().add("machine-usage");
-
-        // Cards stretch to share the column's height; content stays vertically centred.
-        setAlignment(Pos.CENTER_LEFT);
+        usage.setMinWidth(0);
+        name.setMinWidth(0);
+        badge.setMinWidth(Region.USE_PREF_SIZE);
         tooltip.setShowDelay(Duration.millis(300));
         // Built only when the tooltip opens, not on every 100 ms refresh.
         tooltip.setOnShowing(e -> tooltip.setText(tooltipText()));
@@ -69,7 +68,14 @@ public final class MachineCard extends VBox {
         setCursor(Cursor.HAND);
         setOnMouseClicked(e -> toggleDetails());
         setMaxHeight(Double.MAX_VALUE);
-        getChildren().addAll(row(name, badge), row(occupant, timer), progress, usage);
+        getChildren().addAll(row(name, badge), occupant, timer, usage);
+    }
+
+    /** Redraws the machine drawing (called by the stage's animation timer on the JavaFX thread). */
+    void animate(long now) {
+        if (art != null) {
+            art.animate(now);
+        }
     }
 
     /**
@@ -85,40 +91,47 @@ public final class MachineCard extends VBox {
         pseudoClassStateChanged(OFFLINE, status == MachineStatus.OUT_OF_SERVICE || status == MachineStatus.BROKEN_DOWN);
         pseudoClassStateChanged(FAULTY, machine.breakdownPending());
         badge.setText(badgeText(status));
+        if (art == null) {
+            art = new MachineArt(machine.type());
+            VBox.setVgrow(art, Priority.ALWAYS);
+            getChildren().add(1, art);
+        }
+        art.update(machine);
 
+        // Plain-language description, so anyone watching can follow it without reading the log.
+        String activity = switch (machine.type()) {
+            case WASHER -> "washing";
+            case DRYER -> "drying";
+            case PAYMENT -> "paying";
+        };
         switch (status) {
             case BUSY -> {
                 occupant.setText(machine.customerId());
-                timer.setText(TimeFormat.seconds(machine.remainingMs()) + " left");
-                progress.setProgress(machine.progress());
+                timer.setText(activity + " · " + TimeFormat.seconds(machine.remainingMs()) + " left");
             }
             case FAILED -> {
-                occupant.setText("Failed · " + shortCustomer(machine.customerId()));
-                timer.setText("back in " + TimeFormat.seconds(machine.remainingMs()));
-                progress.setProgress(machine.progress());
+                occupant.setText("Broke during " + shortCustomer(machine.customerId()));
+                timer.setText("fixing · back in " + TimeFormat.seconds(machine.remainingMs()));
             }
             case OUT_OF_SERVICE -> {
                 occupant.setText(offlineNote);
-                timer.setText("");
-                progress.setProgress(0);
+                timer.setText("not taking customers");
             }
             case BROKEN_DOWN -> {
-                occupant.setText("Broke down at " + TimeFormat.clock(toClock.applyAsLong(machine.brokenAtNanos())));
-                timer.setText("");
-                progress.setProgress(0);
+                occupant.setText("Out of order");
+                timer.setText("since " + TimeFormat.clock(toClock.applyAsLong(machine.brokenAtNanos())));
             }
             default -> {
-                occupant.setText(machine.lastCustomerId() == null
-                        ? "Free" : "Free · last used by " + shortCustomer(machine.lastCustomerId()));
-                timer.setText("");
-                progress.setProgress(0);
+                occupant.setText("Free");
+                timer.setText(machine.lastCustomerId() == null
+                        ? "waiting for a customer" : "last: " + shortCustomer(machine.lastCustomerId()));
             }
         }
         long busyPercent = elapsedMs <= 0 ? 0 : Math.min(100, Math.round(100.0 * machine.busyMs() / elapsedMs));
-        usage.setText(machine.completedCycles() + " done · " + machine.failures()
-                + (machine.failures() == 1 ? " failure" : " failures") + " · busy " + busyPercent + "%");
+        usage.setText(machine.completedCycles() + " served · " + busyPercent + "% busy"
+                + (machine.failures() > 0 ? " · " + machine.failures() + (machine.failures() == 1 ? " fault" : " faults") : ""));
         if (machine.breakdownPending()) {
-            usage.setText("Faulty · goes out of order after this cycle");
+            usage.setText("Faulty: stops after this customer");
         }
         latest = machine;
         latestBusyPercent = busyPercent;
@@ -134,11 +147,14 @@ public final class MachineCard extends VBox {
         lifetimeSource = source;
     }
 
+    /** Short status words that fit on a small card. */
     static String badgeText(MachineStatus status) {
         return switch (status) {
+            case AVAILABLE -> "FREE";
+            case BUSY -> "IN USE";
+            case FAILED -> "FAULT";
             case OUT_OF_SERVICE -> "OFFLINE";
-            case BROKEN_DOWN -> "OUT OF ORDER";
-            default -> status.label().toUpperCase();
+            case BROKEN_DOWN -> "BROKEN";
         };
     }
 

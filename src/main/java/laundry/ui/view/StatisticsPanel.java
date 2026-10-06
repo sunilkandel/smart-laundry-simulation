@@ -63,9 +63,9 @@ public final class StatisticsPanel extends VBox {
         addPair(diagnostics, 0, 2, "Retries", retries);
         addPair(diagnostics, 1, 0, "Washer failures", washerFailures);
         addPair(diagnostics, 1, 1, "Kiosk failures", kioskFailures);
-        addPair(diagnostics, 1, 2, "Max payment points in use", maxPayment);
-        addPair(diagnostics, 2, 0, "Longest queue W / D / P", longestQueues);
-        Label waitCaption = caption("Avg wait W / D / P");
+        addPair(diagnostics, 1, 2, "Max kiosks in use", maxPayment);
+        addPair(diagnostics, 2, 0, "Longest queue W/D/P", longestQueues);
+        Label waitCaption = caption("Avg wait W/D/P");
         diagnostics.add(waitCaption, 2, 2);
         diagnostics.add(waits, 3, 2, 3, 1);
         diagnostics.add(caption("Owner"), 0, 3);

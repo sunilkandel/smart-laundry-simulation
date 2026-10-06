@@ -200,7 +200,7 @@
     -fx-border-color: -stage-line;
     -fx-border-width: 4 1 1 1;
     -fx-border-radius: 8px;
-    -fx-padding: 10 10 10 10;
+    -fx-padding: 10 8 10 8;
     -fx-spacing: 8px;
 }
 
@@ -241,7 +241,6 @@
     -fx-border-style: segments(4, 3);
     -fx-border-radius: 6px;
     -fx-padding: 5 8 6 8;
-    -fx-min-height: 50px;
 }
 
 .queue-chip {
@@ -274,7 +273,7 @@
 
 .machine-card {
     -fx-spacing: 2px;
-    -fx-padding: 5 10 5 10;
+    -fx-padding: 5 7 5 7;
     -fx-background-color: -panel;
     -fx-background-radius: 5px;
     -fx-border-color: -stage-line;
@@ -288,13 +287,14 @@
 
 .machine-name {
     -fx-font-family: "Plus Jakarta Sans SemiBold";
-    -fx-font-size: 13px;
+    -fx-font-size: 12px;
     -fx-text-fill: -ink;
 }
 
 .machine-occupant {
     -fx-font-family: "Inter Medium";
     -fx-font-size: 12px;
+    -fx-padding: 2 0 0 0;
     -fx-text-fill: -stage-text;
 }
 .machine-card:available .machine-occupant {
@@ -311,8 +311,7 @@
 }
 
 .machine-timer {
-    -fx-font-family: "JetBrains Mono";
-    -fx-font-size: 12px;
+    -fx-font-size: 11px;
     -fx-text-fill: -ink-muted;
 }
 
@@ -455,7 +454,7 @@
 }
 
 .journey-panel {
-    -fx-min-height: 112px;
+    -fx-min-height: 96px;
 }
 
 .journey-step {

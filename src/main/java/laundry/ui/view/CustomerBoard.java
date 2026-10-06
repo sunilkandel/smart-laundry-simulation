@@ -28,7 +28,7 @@ import laundry.util.TimeFormat;
 public final class CustomerBoard extends VBox {
 
     private static final int COLUMNS = 10;
-    private static final double TILE_WIDTH = 48;
+    private static final double TILE_WIDTH = 44;
     private static final PseudoClass SELECTED = PseudoClass.getPseudoClass("selected");
 
     private final GridPane grid = new GridPane();
@@ -175,7 +175,7 @@ public final class CustomerBoard extends VBox {
     }
 
     private static FlowPane legend() {
-        FlowPane legend = new FlowPane(10, 4);
+        FlowPane legend = new FlowPane(7, 4);
         legend.getStyleClass().add("board-legend");
         for (CustomerStage stage : CustomerStage.values()) {
             Region swatch = new Region();
